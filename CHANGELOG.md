@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.1] - 2026-11-30
+
+### Fixed
+- Codex is now woken whatever the language of its interface
+  ([#14](https://github.com/pironjulien/NexusRelay/issues/14)). The relay recognized the Codex buttons it uses (new
+  chat in the relay's project, project selector, sidebar, archive, mode) by their French and English texts only: with
+  Codex in Simplified Chinese, or any other language, a message for a topic with no Codex chat yet was never
+  delivered and the request timed out, although the project was visible. These texts are now known in the 65
+  languages Codex ships (64 read from the app itself, English from its code; `hi-Latn` keeps the English texts), and
+  the project named by the selector is read whatever the punctuation of the language (full-width colon, quotation
+  marks, no-break space). `scripts/codex-labels.ps1` rebuilds the table from the installed Codex app.
+
 ## [1.18.0] - 2026-11-28
 
 ### Added
@@ -963,7 +975,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.0...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...HEAD
+[1.18.1]: https://github.com/pironjulien/NexusRelay/compare/v1.18.0...v1.18.1
 [1.18.0]: https://github.com/pironjulien/NexusRelay/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/pironjulien/NexusRelay/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/pironjulien/NexusRelay/compare/v1.15.4...v1.16.0

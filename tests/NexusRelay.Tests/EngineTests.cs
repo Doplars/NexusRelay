@@ -354,6 +354,38 @@ public sealed class EngineTests : IDisposable
         Assert.False(AppAutomation.IsRelayDraft(""));
     }
 
+    // NexusRelay#14: with Codex in Simplified Chinese the project's "new chat" button, the project selector and the mode
+    // button were never recognized (French and English texts only), so a wake for a new topic timed out.
+    [Fact]
+    public void Codex_labels_are_recognized_in_every_language_the_app_ships()
+    {
+        Assert.Contains("在 Nexus Relay 中开始新聊天", CodexLabels.For("newChatIn", "Nexus Relay"));
+        Assert.Contains("Start new chat in Nexus Relay", CodexLabels.For("newChatIn", "Nexus Relay"));
+        Assert.Contains("Démarrer un nouveau chat dans Nexus Relay", CodexLabels.For("newChatIn", "Nexus Relay"));
+        Assert.Contains("{folder}で新しいチャットを開始".Replace("{folder}", "Nexus Relay"), CodexLabels.For("newChatIn", "Nexus Relay"));
+        // The selector names its project whatever the language's punctuation: full-width colon, quotes, no-break space.
+        Assert.Equal("Nexus Relay", CodexLabels.Name("changeProject", "Change project: Nexus Relay"));
+        Assert.Equal("Nexus Relay", CodexLabels.Name("changeProject", "Changer de projet : Nexus Relay"));
+        Assert.Equal("Nexus Relay", CodexLabels.Name("changeProject", "切换项目：Nexus Relay"));
+        Assert.Equal("Nexus Relay", CodexLabels.Name("changeProject", "更改项目：Nexus Relay"));
+        Assert.Equal("Nexus Relay", CodexLabels.Name("changeProject", "Pakeisti projektą: „Nexus Relay“"));
+        Assert.Equal("a: b", CodexLabels.Name("changeProject", "Change project: a: b"));
+        Assert.Null(CodexLabels.Name("changeProject", "Change project"));
+        Assert.Null(CodexLabels.Name("changeProject", "Nexus Relay"));
+        Assert.Null(CodexLabels.Name("changeProject", ""));
+        Assert.Equal("Codex", CodexLabels.Name("switchMode", "切换模式，当前模式：Codex"));
+        foreach (string key in new[] { "newChatIn", "changeProject", "switchMode" })
+            Assert.All(CodexLabels.All(key), text => Assert.True(text.Split("{name}").Length == 2 && text.Replace("{name}", "").Trim().Length > 0, $"{key}: \"{text}\" must carry one name and some text"));
+        foreach (var (key, french, chinese) in new[] { ("newChat", "Nouveau chat", "新聊天"), ("showSidebar", "Afficher la barre latérale", "显示侧边栏"), ("hideSidebar", "Masquer la barre latérale", "隐藏侧边栏"), ("archiveChat", "Archiver le chat", "归档聊天"), ("archive", "Archiver", "归档") })
+        {
+            Assert.Contains(french, CodexLabels.All(key));
+            Assert.Contains(chinese, CodexLabels.All(key));
+            Assert.DoesNotContain(CodexLabels.All(key), text => text.Contains('{'));
+        }
+        // The page-side test is the same rule as Name: a prefix and a suffix around a non-empty name.
+        Assert.Contains($"[{AppTransport.Quote("切换项目：")},\"\"]", CodexLabels.JsMatch("changeProject"));
+    }
+
     [Fact]
     public void Tidy_project_matching_ownership_folding_restart_and_app_guards()
     {
