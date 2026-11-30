@@ -42,7 +42,7 @@ internal partial interface IApplicationActivationManager
 }
 
 /// <summary>
-/// The Task Scheduler 2.0 API (taskschd.dll), as NexusApps' ScheduledTasks: no schtasks.exe, no PowerShell.
+/// The Task Scheduler 2.0 API (taskschd.dll), as NexusSystem's ScheduledTasks: no schtasks.exe, no PowerShell.
 /// </summary>
 internal static class TaskScheduler
 {
