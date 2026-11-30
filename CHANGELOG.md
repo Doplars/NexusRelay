@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Codex is woken whatever the language of its interface again
+  ([#14](https://github.com/pironjulien/NexusRelay/issues/14)), in a form Microsoft Defender accepts. The Codex
+  buttons the relay uses (new chat in the relay's project, project selector, sidebar, archive, mode) are known in
+  the 65 languages Codex ships, and the project named by the selector is read whatever the punctuation of the
+  language. The table of these texts is now the file `CodexLabels.json` beside `NexusRelay.exe`, no longer a
+  resource inside it: the engines of 1.18.1 and 1.18.2, which embedded it, were quarantined. Without that file the
+  French and English texts still work. `scripts/codex-labels.ps1` rebuilds the table from the installed Codex app.
+
 ## [1.18.3] - 2026-11-30
 
 ### Fixed

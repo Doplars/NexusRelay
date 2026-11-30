@@ -26,6 +26,8 @@
   <ItemGroup>
     <EmbeddedResource Include="ToolContracts.json" LogicalName="NexusRelay.ToolContracts.json" />
     <EmbeddedResource Include="UiContracts.json" LogicalName="NexusRelay.UiContracts.json" />
+    <!-- Beside the engine, never inside it (CodexLabels.cs): Microsoft Defender quarantined the engines that embedded it. -->
+    <Content Include="CodexLabels.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Tomlyn" Version="2.11.1" />
