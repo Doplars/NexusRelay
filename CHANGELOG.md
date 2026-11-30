@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.3] - 2026-11-30
+
+### Fixed
+- The engine installs again where Microsoft Defender protects the PC. Defender blocked the `NexusRelay.exe` of 1.18.1
+  and 1.18.2 (`Trojan:Win32/Bearfoos.A!ml`, a false positive of its machine-learning detection) and put it in
+  quarantine: the update failed, the relay stopped, and the edit guards of Antigravity and Codex, which call that
+  file, refused every edit. 1.18.3 is the 1.18.0 engine again. If one of these two versions was installed on your PC,
+  install 1.18.3.
+
+### Removed
+- The Codex interface labels in every language (1.18.1) are withdrawn with it: waking Codex needs its interface in
+  French or English again ([#14](https://github.com/pironjulien/NexusRelay/issues/14) is open again), until that
+  change comes back in a build Defender accepts.
+
 ## [1.18.2] - 2026-11-30
 
 ### Fixed
@@ -983,7 +997,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...HEAD
+[1.18.3]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...v1.18.3
 [1.18.2]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...v1.18.2
 [1.18.1]: https://github.com/pironjulien/NexusRelay/compare/v1.18.0...v1.18.1
 [1.18.0]: https://github.com/pironjulien/NexusRelay/compare/v1.17.0...v1.18.0

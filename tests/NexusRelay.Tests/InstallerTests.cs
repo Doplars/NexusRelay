@@ -310,9 +310,7 @@ public sealed partial class InstallerTests : IDisposable
         Assert.DoesNotContain("powershell", updater, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"--update\"", updater);
         Assert.False(Directory.Exists(Path.Join(Repo, "tests", "native_restart")));
-        // Maintainer tools only, none of them run by an installation or an update (codex-labels.ps1 rebuilds
-        // native\CodexLabels.json from the installed Codex app).
-        Assert.Equal(["codex-labels.ps1", "install_commit_guard.ps1"], Directory.EnumerateFiles(Path.Join(Repo, "scripts"), "*.ps1").Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["install_commit_guard.ps1"], Directory.EnumerateFiles(Path.Join(Repo, "scripts"), "*.ps1").Select(Path.GetFileName));
         // The release archive ships what an older get.ps1 runs (install.ps1) and the files the engine deploys.
         string release = File.ReadAllText(Path.Join(Repo, ".github", "workflows", "release.yml"));
         foreach (string shipped in new[] { "'install.ps1'", "'get.ps1'", "'codex-projet'", "'claude-projet'", "'plugin/antigravity'", "'fr/plugin/antigravity'" })
