@@ -74,6 +74,25 @@ public sealed class ProtocolTests : IDisposable
         Assert.Equal("deny", JsonNode.Parse(codex.Out)!["hookSpecificOutput"]?["permissionDecision"]?.ToString());
         var agy = Native.Run(["--edit-guard", "antigravity"], new JsonObject { ["conversationId"] = "conv-agy-1", ["stepIdx"] = 3, ["toolCall"] = new JsonObject { ["args"] = new JsonObject { ["Path"] = protectedFile } } }.ToJsonString());
         Assert.Equal("deny", JsonNode.Parse(agy.Out)!["decision"]?.ToString());
+
+        // 30/11/2026: Defender quarantined the engine and the hooks of Codex and Antigravity, which then failed,
+        // refused every file edit on the PC. Their command lines, run as both apps run them (cmd.exe /c), still carry
+        // the engine's refusal, and exit 0 when the engine is missing or cannot be started.
+        string agyEvent = new JsonObject { ["conversationId"] = "conv-agy-2", ["stepIdx"] = 4, ["toolCall"] = new JsonObject { ["args"] = new JsonObject { ["Path"] = protectedFile } } }.ToJsonString();
+        Ran Hook(string command) => Native.RunFile("cmd.exe", ["/d", "/c", command], agyEvent);
+        var guarded = Hook(Registration.Command(Native.Exe, "antigravity"));
+        Assert.Equal(0, guarded.Code);
+        Assert.Equal("deny", JsonNode.Parse(guarded.Out)!["decision"]?.ToString());
+        string absent = Registration.Command(Path.Join(iso.Root, "absent", "NexusRelay.exe"), "antigravity");
+        var open = Hook(absent);
+        Assert.Equal(0, open.Code);
+        Assert.Equal("", open.Out.Trim());
+        Assert.NotEqual("", open.Err.Trim());  // cmd.exe names the missing engine: the agent is told, the edit goes through
+        Assert.NotEqual(0, Hook(absent[..^Registration.FailOpen.Length]).Code);  // what 1.18.3 declared
+        // The Codex plugin and Claude's hooks carry the same rule in their own manifests.
+        string manifests = Path.Join(Paths.Repo(), "plugin");
+        foreach (var command in JsonNode.Parse(File.ReadAllText(Path.Join(manifests, ".codex-plugin", "plugin.json")))!["hooks"]!["hooks"]!.AsObject().SelectMany(e => e.Value!.AsArray()).SelectMany(g => g!["hooks"]!.AsArray()).Select(h => h!["command"]!.ToString()))
+            Assert.EndsWith(Registration.FailOpen, command, StringComparison.Ordinal);
     }
 
     [Fact]

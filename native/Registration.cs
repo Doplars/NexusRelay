@@ -100,11 +100,18 @@ public static partial class Registration
 
     // ---------- edit guard (hooks) ----------
 
-    /// <summary>Hook command line. Without quotes unless needed: Antigravity runs it without a shell.</summary>
+    /// <summary>End of every hook command line: an engine that cannot be started (missing, quarantined by an
+    /// antivirus, blocked) lets the edit through, as Claude's hook (<c>|| true</c>) and the commit guard do. Codex and
+    /// Antigravity run the line through cmd.exe and refuse the tool call when it fails; the engine itself always
+    /// exits 0 and refuses a reserved file in its JSON answer, so nothing is lost while it runs. On 30/11/2026 the
+    /// engine was quarantined and, without this, both apps refused every file edit on the PC.</summary>
+    public const string FailOpen = " || exit /b 0";
+
+    /// <summary>Hook command line. Without quotes unless the path needs them.</summary>
     public static string Command(string exe, string agent, string phase = "")
     {
         string quoted = exe.Contains(' ') ? $"\"{exe}\"" : exe;
-        return $"{quoted} --edit-guard {agent}" + (phase.Length > 0 ? " " + phase : "");
+        return $"{quoted} --edit-guard {agent}" + (phase.Length > 0 ? " " + phase : "") + FailOpen;
     }
 
     public static bool OurHandler(JsonNode? handler)

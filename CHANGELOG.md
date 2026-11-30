@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- A missing engine no longer stops Codex and Antigravity from editing files. Their edit hooks call
+  `~\.nexus\nexus-relay\bin\NexusRelay.exe`; when an antivirus quarantined that file (1.18.1 and 1.18.2), both apps
+  took the failed hook as a refusal and refused every file edit on the PC until the engine was back. Their hook
+  commands now end with `|| exit /b 0`: an engine that cannot be started lets the edit through and its error is
+  shown, as Claude's hook and the commit guard already did. An engine that runs still refuses a file another agent
+  reserved. Codex asks once to review the changed hooks.
 - Codex is woken whatever the language of its interface again
   ([#14](https://github.com/pironjulien/NexusRelay/issues/14)), in a form Microsoft Defender accepts. The Codex
   buttons the relay uses (new chat in the relay's project, project selector, sidebar, archive, mode) are known in

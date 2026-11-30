@@ -377,7 +377,9 @@ This requires the lifecycle hooks to be active: `PreToolUse` runs `NexusRelay.ex
 `PostToolUse` adds `--finish-tool`, and `Stop` adds `--finish-session`. Claude also uses `PostToolUseFailure` and
 `SessionEnd` with the matching finalizer. Completion hooks return the neutral JSON object `{}` and never approve or
 deny an action. Codex reviews new hook declarations through its native trust flow; the installer does not create that
-consent. Parallel calls on the same file share one lease, which ends with the last of them.
+consent. Parallel calls on the same file share one lease, which ends with the last of them. If the engine cannot be
+started (missing, quarantined by an antivirus), every hook lets the edit through and shows the error: the guard is
+off until the engine is back, it never blocks editing.
 
 Commit guard: [`scripts/install_commit_guard.ps1`](scripts/install_commit_guard.ps1) installs `pre-commit` and
 `post-commit` hooks in your repositories; they call `~/.nexus/nexus-relay/bin/NexusRelay.exe --staged` (refuses a
