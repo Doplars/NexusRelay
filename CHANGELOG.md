@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.2] - 2026-11-30
+
+### Fixed
+- The engine is installed again where Microsoft Defender protects the PC. Defender's machine-learning detection
+  flagged the `NexusRelay.exe` of the 1.18.1 release (`Trojan:Win32/Bearfoos.A!ml`, a false positive on that one
+  build: the same source compiled again is not flagged) and quarantined it, so an update to 1.18.1 failed and left
+  the relay stopped. 1.18.2 is the same code, built again. If 1.18.1 was quarantined on your PC, install 1.18.2.
+
 ## [1.18.1] - 2026-11-30
 
 ### Fixed
@@ -975,7 +983,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...HEAD
+[1.18.2]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...v1.18.2
 [1.18.1]: https://github.com/pironjulien/NexusRelay/compare/v1.18.0...v1.18.1
 [1.18.0]: https://github.com/pironjulien/NexusRelay/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/pironjulien/NexusRelay/compare/v1.16.0...v1.17.0
