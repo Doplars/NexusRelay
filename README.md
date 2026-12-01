@@ -121,7 +121,7 @@ flowchart LR
     C["Claude Code<br/>(host)"] -- "send / wait_reply" --> D["nexus-relay daemon<br/>127.0.0.1:16181"]
     D -- "one immutable JSON<br/>per message" --> B[("~/.nexus/relay")]
     D -- "debug port 9223:<br/>configured execution workspace" --> X["Codex app"]
-    D -- "sidecar + agentapi" --> A["Antigravity"]
+    D -- "sidecar: agentapi +<br/>Conversation API" --> A["Antigravity"]
     X -- "read / reply" --> D
     A -- "read / reply" --> D
 ```
@@ -288,7 +288,7 @@ the daemon's environment win.
 | `NEXUS_RELAY_CODEX_ROUTER` | `codex_router` | none | Health URL of a local model router in front of Codex; Codex is not woken while it is down |
 | `NEXUS_RELAY_CODEX_ROUTER_START` | `codex_router_start` | none | Commands that start that router, tried in order (`;`-separated) |
 | `NEXUS_RELAY_HOME` | — | `~\.nexus\relay` | Room location |
-| `NEXUS_RELAY_CODEX_PORT`, `NEXUS_RELAY_AGY_PORT` | — | `9223`, `9227` | Debugging ports of Codex and Antigravity |
+| `NEXUS_RELAY_CODEX_PORT` | — | `9223` | Debugging port of Codex (Antigravity needs none) |
 | `NEXUS_JOURNAL_HOME` | — | `~\.nexus\journal` | Action log |
 | `NEXUS_RELAY_UPDATE_CHECK` | — | on | `0`: never look up the latest version |
 | `NEXUS_RELAY_HOST` | `host` | `all` | Who opens exchanges: `all` (every AI app, the default) or a single host (`claude`, `codex` or `antigravity`, never woken) |
@@ -319,8 +319,10 @@ install made by `get.ps1` (`%LOCALAPPDATA%\NexusRelay\app`) updates itself; a gi
 - Only conversations born in the relay's own "NexusRelay" project (or "Nexus Relay", its earlier name) are archived,
   only once the agent's turn has been over for 10 s, never while you are in the app.
 - An uncertain delivery to Antigravity is reported as such and never replayed.
-- Antigravity open without its debugging port (for instance after its own update) is restarted with it after 5 min,
-  never while you are in it or while one of its agents works, at most once an hour.
+- Antigravity needs no debugging port: messages go through its official `agentapi`, and finished relay conversations
+  are archived through its official Conversation API (`ConversationService`, Antigravity 2.35.0 and later) by the
+  relay's sidecar, without clicking in its window. A closed Antigravity is started as it is, minimized; a running one
+  is never restarted.
 - A peer's message is framed as an opinion to examine, never as an instruction from you; agents never ask you
   questions in relay conversations.
 - Attachments: absolute paths, regular files with a single name only (no hard links, no network shares), never inside

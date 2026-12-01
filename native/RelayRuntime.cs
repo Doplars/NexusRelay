@@ -139,11 +139,11 @@ public sealed class RelayRuntime : IDisposable
                         {
                             RelayExpiry.Sweep(box);
                             WatchCodex();
-                            AppLifecycle.MaintainAntigravity(box);
+                            // Antigravity needs no debugging port any more: its sidecar archives through the official
+                            // Conversation API, and deliveries go through its agentapi.
                             NativeCards.RefreshDue(box, () => beats[name] = Reservations.Now());
                             NativeUpdater.RefreshDue();
                             box.SetState("codex-tidy", WithAt(AppAutomation.TidyCodex(box)));
-                            box.SetState("agy-tidy", WithAt(AppAutomation.TidyAntigravity(box)));
                         }
                     }
                     else Step(name);
@@ -254,8 +254,8 @@ public sealed class RelayRuntime : IDisposable
         if (AppSessions.AntigravityQuota(box) is string quota) return AppTransport.Result("deferred", quota);
         var sidecar = SidecarHealth(box);
         if (AppTransport.Truth(sidecar["alive"])) return new() { ["status"] = "started", ["via"] = "sidecar", ["confirmed"] = false, ["note"] = "Handed to Antigravity's official agentapi sidecar; track confirms delivery" };
-        if (AppTransport.PageUrl("antigravity") is not null) return AppTransport.Result("deferred", "Antigravity open but sidecar heartbeat is stale");
-        var launch = AppTransport.EnsureApp("antigravity");
+        if (AppLifecycle.IsRunning("antigravity")) return AppTransport.Result("deferred", "Antigravity open but sidecar heartbeat is stale");
+        var launch = AppLifecycle.StartAntigravity();
         return AppTransport.Result("deferred", launch["status"]?.ToString() == "ready" ? "Antigravity started; waiting for its registered sidecar" : launch["reason"]?.ToString());
     }
     /// <summary>The pipe where a Claude session reports a held or refused wake, opened at the first Claude wake.</summary>
@@ -314,9 +314,10 @@ public sealed class RelayRuntime : IDisposable
             var chat = chats.FirstOrDefault(c => c.Id == id);
             if (chat is null || !CodexSpace.Owns(chat, box)) continue;
             double since = (wake["tried_at"]?.GetValue<double>() ?? AppSessions.Epoch(wake["at"]?.ToString()) ?? 0) - 2;
-            var turn = AppSessions.CodexTurn(chat.Path, since); double now = Reservations.Now();
+            string journal = AppSessions.CodexJournal(chat.Path) ?? chat.Path;
+            var turn = AppSessions.CodexTurn(journal, since); double now = Reservations.Now();
             string? reason = turn.Finished && turn.At is double ended && now - ended >= 5 ? turn.Error ?? "Turn ended without a Relay reply" : !turn.Finished && turn.Last is double last && now - last >= 1200 ? "Turn silent for twenty minutes" : null;
-            if (reason is null || box.Events(message.Id).Count != events.Count || box.Replies(message.Id).Any(r => r.Sender == "codex") || AppSessions.CodexTurn(chat.Path, since) != turn) continue;
+            if (reason is null || box.Events(message.Id).Count != events.Count || box.Replies(message.Id).Any(r => r.Sender == "codex") || AppSessions.CodexTurn(journal, since) != turn) continue;
             box.Event(message.Id, "arrêt sur erreur", new() { ["conversation"] = id, ["reason"] = reason, ["via"] = "journal Codex" });
             Journal.Note(message.Sender, "tour", "codex", "✗", null, reason, message.Id, "journal Codex");
             var ring = box.RingState(message.Id) ?? new(); ring["agent"] = "codex"; ring["incident"] = reason; ring["incident_at"] = RelayBox.NowIso(); ring["halt"] = true; box.SetRingState(message.Id, ring);

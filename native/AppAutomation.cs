@@ -109,7 +109,7 @@ public static partial class AppAutomation
                 // naming one of this mailbox's messages), never from the topic state alone.
                 if (!CodexSpace.Owns(known, box)) CodexSpace.RegisterHistory(box);
                 if (!CodexSpace.Owns(known, box) || RelayBox.PlainPath(known.Cwd) != RelayBox.PlainPath(space["path"]!.ToString())) return Outcome("failed", "Stored topic chat has no verified ownership in the configured execution space; nothing sent");
-                if (!AppSessions.CodexTurn(known.Path).Finished) return Outcome("deferred", "Topic chat is still working");
+                if (!AppSessions.CodexTurn(AppSessions.CodexJournal(known.Path) ?? known.Path).Finished) return Outcome("deferred", "Topic chat is still working");
                 if (!Open(page, known.Id) || !AppTransport.Wait(() => Selected(page) == known.Id)) return Outcome("deferred", "Topic chat is not visible; no duplicate created");
             }
             else
@@ -255,7 +255,7 @@ public static partial class AppAutomation
             {
                 string? topic = box.State("codex-owned")?["threads"]?[chat.Id]?["topic"]?.ToString() ?? box.All().Select(m => m.Topic).Distinct().FirstOrDefault(t => box.TopicState(t, "codex")?["conversation"]?.ToString() == chat.Id);
                 if (topic is null) continue; // Only conversations owned by this mailbox may be archived.
-                bool Eligible() => (topic is null || box.TopicIdle(topic, Reservations.Now(), 12 * 3600)) && AppSessions.CodexTurn(chat.Path) is { Finished: true, At: not null } turn && Reservations.Now() - turn.At >= 10;
+                bool Eligible() => (topic is null || box.TopicIdle(topic, Reservations.Now(), 12 * 3600)) && AppSessions.CodexTurn(AppSessions.CodexJournal(chat.Path) ?? chat.Path) is { Finished: true, At: not null } turn && Reservations.Now() - turn.At >= 10;
                 if (!Eligible() || AppTransport.UserPresent("codex") || Selected(page) == chat.Id) continue;
                 var rows = page.Eval(Rows) as JsonArray ?? [];
                 if (rows.OfType<JsonObject>().Count(r => AppTransport.Truth(r["selected"])) > 1) return AppTransport.Result("deferred", "Multiple Codex chats selected");
@@ -282,26 +282,25 @@ public static partial class AppAutomation
         if (!box.TopicFinishedFor("antigravity", topic) || !box.TopicIdle(topic, now, 12 * 3600)) return false;
         return turn.At is not null && (now - turn.At >= 7200 || turn.Finished && now - turn.At >= 10);
     }
-    private static string ArchiveAntigravity(CdpPage page, string id, Func<bool> eligible)
+    // Archiving goes through Antigravity's official Conversation API, never its interface: nothing is clicked, so the
+    // user's own use of Antigravity no longer postpones it.
+    private static string ArchiveAntigravity(string id, Func<bool> eligible, Func<string, bool> archive)
     {
-        if (!eligible() || AppTransport.UserPresent("antigravity") || AppTransport.EmergencyStop()) return "deferred";
-        string rows = $"[...document.querySelectorAll('[data-testid=conversation-row-sidebar]')].filter(e=>e.getAttribute('data-cascade-id')==={AppTransport.Quote(id)})";
-        if (page.Eval($"(()=>{{const rows={rows};if(rows.length!==1)return null;rows[0].scrollIntoView({{block:'nearest'}});const r=rows[0].getBoundingClientRect();return r.width?[r.x+r.width/2,r.y+r.height/2]:null}})()") is not JsonArray xy) return "absent";
-        page.Call("Input.dispatchMouseEvent", new() { ["type"] = "mouseMoved", ["x"] = xy[0]!.DeepClone(), ["y"] = xy[1]!.DeepClone() });
-        string button = $"(()=>{{const rows={rows};return rows.length===1?rows[0].querySelector('[data-testid=conversation-archive-button]'):null}})()";
-        if (!AppTransport.Wait(() => AppTransport.Truth(page.Eval($"!!({button})")), 2) || !eligible() || AppTransport.UserPresent("antigravity") || AppTransport.EmergencyStop()) return "deferred";
-        return page.Press(button) && AppTransport.Wait(() => !RelayPaths.ConversationAlive(id), 8) ? "archived" : "failed";
+        if (!eligible() || AppTransport.EmergencyStop()) return "deferred";
+        return archive(id) ? "archived" : "failed";
     }
-    public static JsonObject TidyAntigravity(RelayBox box)
+    /// <summary>Archives the relay's finished Antigravity conversations. Runs in Antigravity's sidecar, the process
+    /// Antigravity gives its Conversation API to; <paramref name="archive"/> replaces the API in tests.</summary>
+    public static JsonObject TidyAntigravity(RelayBox box, Func<string, bool>? archive = null)
     {
-        if (AppTransport.UserPresent("antigravity") || AppTransport.EmergencyStop() || !AppTransport.Locks["antigravity"].Wait(0)) return AppTransport.Result("deferred", "Antigravity in use");
+        if (archive is null && !AntigravityConversations.Available) return AppTransport.Result("deferred", "Antigravity Conversation API unavailable outside its sidecar");
+        archive ??= AntigravityConversations.Archive;
+        if (AppTransport.EmergencyStop() || !AppTransport.Locks["antigravity"].Wait(0)) return AppTransport.Result("deferred", "Antigravity tidy already running");
         try
         {
             var topics = box.All().Select(m => m.Topic).Concat(Directory.Exists(Path.Join(box.Root, "topics")) ? Directory.EnumerateDirectories(Path.Join(box.Root, "topics")).Select(Path.GetFileName).OfType<string>() : []).Distinct().ToList();
             if (topics.Count == 0) return AppTransport.Result("nothing");
-            string? url = AppTransport.PageUrl("antigravity");
-            if (url is null) return AppTransport.Result("deferred", "Antigravity debug port unavailable");
-            using var page = new CdpPage(url); int archived = 0;
+            int archived = 0;
             foreach (string topic in topics)
             {
                 string? id = box.TopicState(topic, "agy")?["conversation"]?.ToString();
@@ -311,7 +310,7 @@ public static partial class AppAutomation
                 {
                     if (old == id) { left.Add((JsonNode?)old); continue; }
                     bool Ready() => AntigravityTidyReady(box, topic, true, AppSessions.AntigravityTurn(old), Reservations.Now());
-                    if (ArchiveAntigravity(page, old, Ready) == "archived") archived++;
+                    if (ArchiveAntigravity(old, Ready, archive) == "archived") archived++;
                     else left.Add((JsonNode?)old);
                 }
                 if (retired.Count > 0) box.SetTopicState(topic, "agy_retired", new() { ["conversations"] = left });
@@ -319,10 +318,9 @@ public static partial class AppAutomation
                 if (box.TopicState(topic, "agy_archived")?["conversation"]?.ToString() == id) continue;
                 bool Eligible() => AntigravityTidyReady(box, topic, false, AppSessions.AntigravityTurn(id), Reservations.Now());
                 if (!Eligible()) continue;
-                string outcome = ArchiveAntigravity(page, id, Eligible);
+                string outcome = ArchiveAntigravity(id, Eligible, archive);
                 if (outcome == "archived") { archived++; box.SetTopicState(topic, "agy_archived", new() { ["conversation"] = id, ["at"] = RelayBox.NowIso(), ["status"] = "archived" }); }
             }
-            page.Call("Input.dispatchMouseEvent", new() { ["type"] = "mouseMoved", ["x"] = 0, ["y"] = 0 });
             return new() { ["status"] = archived > 0 ? "archived" : "nothing", ["count"] = archived };
         }
         catch (Exception e) { Console.Error.WriteLine(e); return AppTransport.Result("failed", e.Message); } // Boundary: automation failures become a "failed" result.

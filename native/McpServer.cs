@@ -1495,7 +1495,8 @@ public sealed partial class McpServer
         agents["codex"]!["credits"] = AppSessions.CodexUsage();
         agents["codex"]!["routeur"] = CodexRouter.Inspect();
         agents["codex"]!["execution_space"] = CodexSpace.Configured();
-        agents["antigravity"]!["port"] = AppTransport.PageUrl("antigravity") is null ? "closed" : "open";
+        agents["antigravity"]!["running"] = AppLifecycle.IsRunning("antigravity");
+        agents["antigravity"]!["tidy"] = box.State("agy-tidy");
         agents["antigravity"]!["sidecar"] = RelayRuntime.SidecarHealth(box);
         agents["antigravity"]!["credits"] = AppSessions.AntigravityUsage(box);
         agents["antigravity"]!["unavailable"] = AppSessions.AntigravityQuota(box);
@@ -1528,7 +1529,8 @@ public sealed partial class McpServer
         var result = new JsonObject
         {
             ["version"] = RelayPaths.Version,
-            ["landmarks"] = new JsonObject { ["codex"] = AppAutomation.Inspect("codex"), ["antigravity"] = AppAutomation.Inspect("antigravity") },
+            // Antigravity has no interface landmarks to check: the relay reaches it only through its official sidecar APIs.
+            ["landmarks"] = new JsonObject { ["codex"] = AppAutomation.Inspect("codex"), ["antigravity"] = new JsonObject { ["status"] = "not used", ["reason"] = "Reached through its sidecar's official agentapi and Conversation API, no debugging port" } },
             ["bell"] = Runtime?.Health(),
             ["sidecar"] = RelayRuntime.SidecarHealth(box),
             ["cartes"] = NativeCards.Overview(),

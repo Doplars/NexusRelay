@@ -509,30 +509,26 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
-    public void Antigravity_port_maintenance_forgets_a_closed_app_and_tries_at_most_once_an_hour()
+    public void Antigravity_conversations_are_archived_through_its_official_api_without_a_debugging_port()
     {
+        // 2026-12-01: Google's terms allow the unmodified harness through its supported interfaces only; the relay
+        // archived through clicks on Antigravity's debugging port. Archiving now goes through ConversationService.
         var box = iso.Box();
-        double now = 1_000_000; bool running = true; int ensured = 0;
-        JsonObject? Check(double at) => AppLifecycle.MaintainAntigravity(box, at, () => running, () => true, () => false, () => { ensured++; return AppTransport.Result("deferred", "Julien is using the app; restart postponed"); });
-        // Antigravity runs without its port: the counter starts.
-        Assert.Null(Check(now));
-        Assert.Equal(now, box.State("hung-agy-port")?["since"]?.GetValue<double>());
-        // Antigravity closed: the counter is forgotten (26/11: it kept its start for days while Antigravity was closed).
-        running = false;
-        Assert.Null(Check(now + 120));
-        Assert.Null(box.State("hung-agy-port")?["since"]);
-        // Julien starts it again without the port: a fresh 300 s, not an immediate restart of the window he just opened.
-        running = true;
-        Assert.Null(Check(now + 86_400));
-        Assert.Null(Check(now + 86_400 + 120));
-        Assert.Equal(0, ensured);
-        // Past 300 s, one attempt; deferred, it is not repeated every minute but after an hour.
-        Assert.Equal("deferred", Check(now + 86_400 + 360)?["status"]?.ToString());
-        Assert.Equal(1, ensured);
-        for (int minute = 1; minute < 60; minute++) Check(now + 86_400 + 360 + minute * 60);
-        Assert.Equal(1, ensured);
-        Check(now + 86_400 + 360 + 3600);
-        Assert.Equal(2, ensured);
+        string old = "0f3c2b1a-1111-4222-8333-944455556666", current = "0f3c2b1a-1111-4222-8333-944455557777";
+        string conversations = Path.Join(iso.Gemini, "antigravity", "conversations"); Directory.CreateDirectory(conversations);
+        File.WriteAllText(Path.Join(conversations, old + ".db"), "");
+        box.SetTopicState("tidy", "agy", new() { ["conversation"] = current });
+        box.SetTopicState("tidy", "agy_retired", new() { ["conversations"] = new JsonArray(old) });
+        var archived = new List<string>();
+        var result = AppAutomation.TidyAntigravity(box, id => { archived.Add(id); return true; });
+        Assert.Equal("archived", result["status"]?.ToString());
+        Assert.Equal([old], archived);
+        Assert.Empty(box.TopicState("tidy", "agy_retired")?["conversations"] as JsonArray ?? []);
+        // Outside Antigravity's sidecar there is no API address: deferred, nothing clicked, no port needed.
+        Assert.Equal("deferred", AppAutomation.TidyAntigravity(box)["status"]?.ToString());
+        var (url, body) = AntigravityConversations.Request("localhost:57645", "UpdateConversation", new() { ["conversationId"] = old, ["annotations"] = new JsonObject { ["archived"] = true } });
+        Assert.Equal("http://localhost:57645/product.v1.ConversationService/UpdateConversation", url.ToString());
+        Assert.Contains("\"archived\":true", body);
     }
 
     [Fact]

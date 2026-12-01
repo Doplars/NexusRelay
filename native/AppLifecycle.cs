@@ -50,8 +50,8 @@ public static partial class AppLifecycle
                 // kept Codex "unknown", so the relay never restarted it with its debugging port and every wake was deferred.
                 foreach (var chat in AppSessions.CodexChats().Where(c => !c.Archived && !c.Child && !c.Headless && c.Started))
                 {
-                    if (!File.Exists(chat.Path)) return AppTransport.Result("unknown", "An open Codex chat has no readable turn journal");
-                    var turn = AppSessions.CodexTurn(chat.Path);
+                    if (AppSessions.CodexJournal(chat.Path) is not string journal) return AppTransport.Result("unknown", "An open Codex chat has no readable turn journal");
+                    var turn = AppSessions.CodexTurn(journal);
                     if (!turn.Finished) return AppTransport.Result(turn.At is null ? "unknown" : "working", "An open Codex turn has no durable completion; its age does not establish idleness");
                 }
                 return AppTransport.Result("idle", "All open Codex turns have durable completion records");
@@ -217,29 +217,49 @@ public static partial class AppLifecycle
         bool ready = AppTransport.Wait(() => AppTransport.PageUrl(app) is not null, 40);
         return new() { ["status"] = ready ? "ready" : "failed", ["reason"] = ready ? null : $"{app} port did not become available", ["launched"] = true, ["restarted"] = restarted, ["frozen"] = frozen };
     }
-    public static JsonObject? MaintainAntigravity(RelayBox box)
-        => MaintainAntigravity(box, Reservations.Now(), () => Running("antigravity"), () => AppTransport.PageUrl("antigravity") is null, () => HungWindow("antigravity"), () => Ensure("antigravity"));
+    public static bool IsRunning(string app) => Running(app);
     /// <summary>
-    /// A closed Antigravity has neither a missing port nor a hung window: both counters restart from zero, otherwise the
-    /// next start of Antigravity without its port (by Julien) would already be "hung" for days and closed at once
-    /// (26/11: hung-agy-port kept its 12:04 start while Antigravity was closed). A restart attempt is recorded before it
-    /// runs, so a deferred or failed one is not repeated every minute: at most one attempt per hour.
+    /// Starts a closed Antigravity as it is, without a debugging port (the relay reaches it through its sidecar's
+    /// official agentapi and Conversation API), its windows minimized without taking Julien's foreground. A running
+    /// Antigravity is never restarted.
     /// </summary>
-    public static JsonObject? MaintainAntigravity(RelayBox box, double now, Func<bool> running, Func<bool> noPort, Func<bool> hungWindow, Func<JsonObject> ensure)
+    public static JsonObject StartAntigravity()
     {
-        var state = box.State("agy-port-maintenance") ?? new();
-        if (now - (state["checked"]?.GetValue<double>() ?? 0) < 60) return null;
-        state["checked"] = now; box.SetState("agy-port-maintenance", state);
-        if (!running()) { HungFor("antigravity", false, box, now); HungFor("agy-port", false, box, now); return null; }
-        bool missing = noPort();
-        bool frozen = HungFor("antigravity", hungWindow(), box, now) >= 120;
-        if (!frozen && HungFor("agy-port", missing, box, now) < 300) return null;
-        double last = Math.Max(state["attempted"]?.GetValue<double>() ?? 0, state["restarted"]?.GetValue<double>() ?? 0);
-        if (now - last < 3600) return AppTransport.Result("deferred", "Antigravity restart attempted less than an hour ago");
-        state["attempted"] = now; box.SetState("agy-port-maintenance", state);
-        var result = ensure();
-        if (AppTransport.Truth(result["launched"])) { state["restarted"] = now; HungFor("agy-port", false, box, now); }
-        state["last"] = result.DeepClone(); box.SetState("agy-port-maintenance", state); return result;
+        if (AppTransport.EmergencyStop()) return AppTransport.Result("deferred", "Emergency stop active");
+        if (Running("antigravity")) return AppTransport.Result("ready");
+        if (AppTransport.Executable("antigravity") is not string exe) return AppTransport.Result("failed", "antigravity installation not found");
+        if (PendingLaunch(new RelayBox().State("launch-antigravity"), false) is string previous) return AppTransport.Result("deferred", previous);
+        nint before = GetForegroundWindow();
+        var launchState = new RelayBox();
+        try
+        {
+            DetachedProcess.Start(exe, [], () => launchState.SetState("launch-antigravity", new() { ["status"] = "submitting", ["at"] = RelayBox.NowIso() }));
+            launchState.SetState("launch-antigravity", new() { ["status"] = "submitted", ["at"] = RelayBox.NowIso() });
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            launchState.SetState("launch-antigravity", new() { ["status"] = "uncertain", ["at"] = RelayBox.NowIso(), ["reason"] = e.Message });
+            return AppTransport.Result("deferred", "Antigravity launch outcome uncertain; no automatic duplicate");
+        }
+        var visible = Stopwatch.StartNew();
+        while (visible.Elapsed.TotalSeconds < 15 && !AppTransport.EmergencyStop())
+        {
+            var windows = new List<nint>();
+            using (var processes = Processes("antigravity"))
+            {
+                var ids = processes.Select(p => p.Id).ToHashSet();
+                ForEachWindow(hwnd => { GetWindowThreadProcessId(hwnd, out uint pid); if (ids.Contains((int)pid) && IsWindowVisible(hwnd)) { windows.Add(hwnd); } });
+            }
+            if (windows.Count > 0)
+            {
+                var (minimize, restore) = AfterLaunch(windows, GetForegroundWindow(), before, AppTransport.EmergencyStop());
+                foreach (nint hwnd in minimize) ShowWindowAsync(hwnd, 7);
+                if (restore) SetForegroundWindow(before);
+                break;
+            }
+            Thread.Sleep(100);
+        }
+        return new() { ["status"] = Running("antigravity") ? "ready" : "failed", ["reason"] = Running("antigravity") ? null : "Antigravity did not start", ["launched"] = true };
     }
     // Native lookup, no PowerShell child: Windows creates %LOCALAPPDATA%\Packages\<family> for each package registered
     // to the user; the family is kept only when the package manager still reports a package in it.

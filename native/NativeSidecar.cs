@@ -84,6 +84,7 @@ public sealed class NativeAgentApi
 public sealed class NativeSidecar(RelayBox box, NativeAgentApi api)
 {
     private readonly Dictionary<string, double> failures = new();
+    public RelayBox Box => box;
     private bool recovered;
     private double loopBeat;
     public static string Prompt(IReadOnlyList<RelayMessage> messages)
@@ -252,11 +253,19 @@ public sealed class NativeSidecar(RelayBox box, NativeAgentApi api)
         // A new message wakes the loop at once; the timeout still runs retries, error watch and restart checks.
         using var changed = new AutoResetEvent(false);
         using var watcher = MessagesWatcher(new RelayBox().Root, changed);
+        double tidied = 0;
         try
         {
             while (true)
             {
                 try { sidecar.Step(); } catch (Exception e) { Console.Error.WriteLine($"sidecar: {e.Message}"); } // Boundary: one failed step never stops the sidecar loop.
+                // Finished relay conversations are archived here, the only relay process Antigravity gives its Conversation API to.
+                if (Reservations.Now() - tidied >= 60)
+                {
+                    tidied = Reservations.Now();
+                    try { var tidy = AppAutomation.TidyAntigravity(sidecar.Box); tidy["at"] = RelayBox.NowIso(); sidecar.Box.SetState("agy-tidy", tidy); }
+                    catch (Exception e) { Console.Error.WriteLine($"sidecar tidy: {e.Message}"); } // Boundary: a failed tidy never stops deliveries.
+                }
                 if (RelayPaths.RestartWanted(Path.Join(RelayPaths.RelayHome(), "sidecar-restart.request"), loaded)) return 0;
                 if (appHost?.HasExited == true) return 0;
                 changed.WaitOne(watcher is null ? IdleStep / 5 : IdleStep);

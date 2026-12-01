@@ -301,6 +301,25 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void A_compressed_Codex_journal_is_read()
+    {
+        // 2026-12-01: Codex compresses an idle chat's rollout to rollout-….jsonl.zst; the relay took the chat for one without
+        // a journal and kept Codex "unknown". The compressed journal is read: finished turn idle, unfinished turn working.
+        string log = Path.Join(iso.Root, "rollout.jsonl");
+        void Compress(string jsonl)
+        {
+            using var file = File.Create(log + ".zst");
+            using var zstd = new System.IO.Compression.ZstandardStream(file, System.IO.Compression.CompressionMode.Compress);
+            zstd.Write(System.Text.Encoding.UTF8.GetBytes(jsonl));
+        }
+        Compress("""{"timestamp": "2000-01-01T00:00:00Z", "payload": {"type": "task_started"}}""" + "\n" + """{"timestamp": "2000-01-01T00:01:00Z", "payload": {"type": "task_complete"}}""" + "\n");
+        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"), CodexSchema + $"INSERT INTO threads VALUES('packed',{Sqlite.Q(log)},'workspace',0,'vscode');");
+        Assert.Equal("idle", Activity()["codex"]?["status"]?.ToString());
+        Compress("""{"timestamp": "2000-01-01T00:00:00Z", "payload": {"type": "task_started"}}""" + "\n");
+        Assert.Equal("working", Activity()["codex"]?["status"]?.ToString());
+    }
+
+    [Fact]
     public void Codex_long_running_turn_remains_busy_until_durable_completion()
     {
         string log = Path.Join(iso.Root, "rollout.jsonl");

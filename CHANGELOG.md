@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.8] - 2026-12-01
+
+### Changed
+- Antigravity no longer needs its debugging port (9227). Google's terms (section 6, updated late November 2026) allow
+  the unmodified Antigravity "through its supported interfaces": deliveries already went through its `agentapi`, and
+  finished relay conversations are now archived by the relay's sidecar through Antigravity's official Conversation
+  API (`product.v1.ConversationService`, Antigravity 2.35.0), instead of clicks in its window. The relay no longer
+  restarts a running Antigravity to open the port; a closed one is started as it is, minimized. `status` reports
+  `running` and the last tidy instead of the port, and `selftest` no longer reads Antigravity's interface.
+
+### Fixed
+- Codex journals compressed by Codex (`rollout-….jsonl.zst`) are read (.NET's own Zstandard). A compressed chat was
+  taken for one without a journal, which kept Codex "unknown" and blocked its restart with the debugging port.
+
 ## [1.18.7] - 2026-12-01
 
 ### Fixed
@@ -1046,7 +1060,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.8...HEAD
+[1.18.8]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...v1.18.8
 [1.18.7]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...v1.18.7
 [1.18.6]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...v1.18.6
 [1.18.5]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...v1.18.5

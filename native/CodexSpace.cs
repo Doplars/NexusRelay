@@ -57,12 +57,12 @@ public static class CodexSpace
             foreach (var (id, chat) in woken.Select(id => (id, chats.GetValueOrDefault(id))).Where(p => p.Item2 is { Child: false } && !Protected(p.id) && registry["threads"]?[p.id]?["verified"]?.GetValue<bool>() != true).Select(p => (p.id, p.Item2!)))
             {
                 if (RelayBox.PlainPath(chat.Cwd) != RelayBox.PlainPath(legacy) && RelayBox.PlainPath(chat.Cwd) != RelayBox.PlainPath(configured)) continue;
-                if (!File.Exists(chat.Path)) continue;
+                if (AppSessions.CodexJournal(chat.Path) is not string journal) continue;
                 string marker = "read(id=\"" + message.Id + "\")";
                 bool proof = false;
                 try
                 {
-                    using var stream = new FileStream(chat.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var reader = new StreamReader(stream);
+                    using var reader = AppSessions.OpenJournal(journal);
                     string? line;
                     while ((line = reader.ReadLine()) is not null)
                     {

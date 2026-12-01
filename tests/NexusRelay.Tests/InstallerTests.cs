@@ -172,7 +172,9 @@ public sealed partial class InstallerTests : IDisposable
         {
             Assert.DoesNotContain("LanguageServerService", text);
             Assert.DoesNotContain("x-codeium-csrf-token", text);
-            Assert.DoesNotContain("ANTIGRAVITY_CSRF_TOKEN", text);
+            // The token is used only for Antigravity's official Conversation API (documented by its built-in
+            // "conversations" skill since 2.35.0), never for the language server's internal services.
+            if (text.Contains("ANTIGRAVITY_CSRF_TOKEN", StringComparison.Ordinal)) Assert.Contains("product.v1.ConversationService", text);
             Assert.DoesNotContain("0.0.0.0", text);
             Assert.DoesNotContain("Set-Clipboard", text);
         }

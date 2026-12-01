@@ -58,6 +58,18 @@ public static partial class AppSessions
         try { return RelayBox.PlainPath(left).Equals(RelayBox.PlainPath(right), StringComparison.Ordinal); }
         catch (ArgumentException) { return false; }
     }
+    /// <summary>A Codex chat's journal as it is on disk: the rollout itself, or its Zstandard copy once Codex compressed it
+    /// (`rollout-….jsonl.zst`, seen on 2026-12-01: the relay took a compressed chat for one without a journal and kept
+    /// Codex "unknown"); null when neither exists.</summary>
+    public static string? CodexJournal(string path)
+        => File.Exists(path) ? path : File.Exists(path + ".zst") ? path + ".zst" : null;
+    static bool Compressed(string path) => path.EndsWith(".zst", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A journal's text reader, decompressing a Zstandard journal (.NET's own ZstandardStream).</summary>
+    public static StreamReader OpenJournal(string path)
+    {
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new StreamReader(Compressed(path) ? new System.IO.Compression.ZstandardStream(file, System.IO.Compression.CompressionMode.Decompress) : file, Encoding.UTF8);
+    }
     public static string Tail(string path, int bytes = 262144)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -106,7 +118,9 @@ public static partial class AppSessions
             // inside one turn; when all of it is newer than `since`, that turn is the one started after `since`.
             int span = 262144; bool capped = false;
             List<JsonObject> lines;
-            while (true)
+            // A compressed journal is read whole: Codex compresses only chats it no longer writes to.
+            if (Compressed(path)) { using var reader = OpenJournal(path); lines = Lines(reader.ReadToEnd()).ToList(); }
+            else while (true)
             {
                 lines = Lines(Tail(path, span)).ToList();
                 if (new FileInfo(path).Length <= span || lines.Any(e => e["payload"]?["type"]?.ToString() == "task_started" && (since is null || Epoch(e["timestamp"]?.ToString()) < since))) break;
