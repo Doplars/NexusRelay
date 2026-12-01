@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.4] - 2026-12-01
+
 ### Fixed
 - A missing engine no longer stops Codex and Antigravity from editing files. Their edit hooks call
   `~\.nexus\nexus-relay\bin\NexusRelay.exe`; when an antivirus quarantined that file (1.18.1 and 1.18.2), both apps
@@ -1012,7 +1014,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...HEAD
+[1.18.4]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...v1.18.4
 [1.18.3]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...v1.18.3
 [1.18.2]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...v1.18.2
 [1.18.1]: https://github.com/pironjulien/NexusRelay/compare/v1.18.0...v1.18.1
