@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.5] - 2026-12-01
+
+### Fixed
+- A failed installation no longer claims "the previous installation was put back" when no working engine is left.
+  When an antivirus had already removed `~\.nexus\nexus-relay\bin\NexusRelay.exe` and the next update failed, the
+  installer said so over a folder without any engine. It now checks that engine after putting things back and, when
+  it is missing or does not start, says that the relay is stopped and the edit guards let every edit through until
+  an installation succeeds.
+- The README named Codex desktop 26.1021 and Antigravity 2.26 as the tested versions; it now names 26.1120 and 2.36,
+  and a test keeps the Codex version equal to the one the interface labels were read from.
+
 ## [1.18.4] - 2026-12-01
 
 ### Fixed
@@ -1014,7 +1025,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...HEAD
+[1.18.5]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...v1.18.5
 [1.18.4]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...v1.18.4
 [1.18.3]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...v1.18.3
 [1.18.2]: https://github.com/pironjulien/NexusRelay/compare/v1.18.1...v1.18.2

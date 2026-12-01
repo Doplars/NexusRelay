@@ -356,7 +356,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Limits
 
-- Windows only; tested with Codex desktop 26.1021 and Antigravity 2.26.
+- Windows only; tested with Codex desktop 26.1120 and Antigravity 2.36.
 - Interface automation is fragile by nature: after an app update, run `survey(app)` and `selftest`.
 - The host is never woken: it waits for answers with `wait_reply`. Claude Code is woken only through its relay
   session (see *Waking Claude*); without it, a message to Claude waits in its inbox.

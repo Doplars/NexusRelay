@@ -807,6 +807,20 @@ public sealed class Installer
         if (specChanged && previousExe is not null) Try("the daemon restart", () => File.WriteAllText(Path.Join(mailbox, "daemon-restart.request"), "force restore", InstallFiles.Utf8));
         if (previousSidecarExe is not null && journaled.Contains(Path.Join(home, ".gemini", "config", "plugins", "nexus-relay", "sidecars", "relay", "sidecar.json")))
             Try("the sidecar restart", () => File.WriteAllText(Path.Join(mailbox, "sidecar-restart.request"), "force restore", InstallFiles.Utf8));
-        if (journal.Count > 0 || undoStable is not null || undoApp is not null) Warn(Tr("Installation failed: the previous installation was put back.", "Installation échouée : l'installation précédente a été remise en place."));
+        // Said only when it is true. On 30/11/2026 an antivirus had already removed the engine of the stable copy when
+        // the next update failed: nothing was left to put back, and this message claimed the previous installation was.
+        string stableExe = Path.Join(state, "bin", "NexusRelay.exe");
+        bool changed = journal.Count > 0 || undoStable is not null || undoApp is not null;
+        if (StableWorks(stableExe))
+        {
+            if (changed) Warn(Tr("Installation failed: the previous installation was put back.", "Installation échouée : l'installation précédente a été remise en place."));
+        }
+        else Warn(Tr($"Installation failed, and no working engine is left in {stableExe} (missing, or blocked by an antivirus): the relay is stopped and the edit guards let every edit through until an installation succeeds.", $"Installation échouée, et il ne reste aucun moteur utilisable dans {stableExe} (absent, ou bloqué par un antivirus) : le relais est arrêté et les gardes d'édition laissent passer toute modification jusqu'à ce qu'une installation réussisse."));
+    }
+
+    private bool StableWorks(string exe)
+    {
+        try { return File.Exists(exe) && host.Healthy(exe); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 }

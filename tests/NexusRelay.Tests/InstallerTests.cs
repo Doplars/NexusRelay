@@ -862,6 +862,8 @@ public sealed partial class InstallerTests : IDisposable
         Assert.False(File.Exists(Path.Join(app, "bin", "release.txt")) && File.ReadAllText(Path.Join(app, "bin", "release.txt")) == "2");
         Assert.True(File.Exists(first));
         Assert.Contains("WARNING: ", run.Out.ToString(), StringComparison.Ordinal);
+        Assert.Matches("previous installation was put back|installation précédente a été remise en place", run.Out.ToString());
+        Assert.DoesNotMatch("no working engine|aucun moteur utilisable", run.Out.ToString());
         Assert.Empty(Directory.EnumerateDirectories(State, "bin.new-*"));
         Assert.DoesNotContain(Directory.EnumerateDirectories(Path.Join(LocalAppData, "NexusRelay")), d => Path.GetFileName(d).StartsWith("app.", StringComparison.Ordinal));
 
@@ -873,6 +875,42 @@ public sealed partial class InstallerTests : IDisposable
         Assert.Equal(["app", "versions"], Directory.EnumerateDirectories(Path.Join(LocalAppData, "NexusRelay")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.NotEqual(KeyOf(first), KeyOf(Spec()["exe"]!.ToString()));
         Assert.Empty(Directory.EnumerateDirectories(State, "bin.old-*"));
+    }
+
+    // The README named Codex 26.1021 a month after the relay had moved on: the Codex version it says it was tested
+    // with is the one the interface labels were read from (scripts\codex-labels.ps1), so both move together.
+    [Fact]
+    public void The_readme_names_the_Codex_version_the_labels_were_read_from()
+    {
+        string source = JsonNode.Parse(File.ReadAllText(Path.Join(Repo, "native", "CodexLabels.json")))!["source"]!.ToString();
+        var version = System.Text.RegularExpressions.Regex.Match(source, @"^OpenAI\.Codex (\d+\.\d+)\.");
+        Assert.True(version.Success, source);
+        Assert.Contains($"tested with Codex desktop {version.Groups[1].Value} and Antigravity ", File.ReadAllText(Path.Join(Repo, "README.md")), StringComparison.Ordinal);
+    }
+
+    // 30/11/2026: Defender had quarantined the engine of the stable copy; the next update failed and the installer
+    // announced "the previous installation was put back" over a bin folder without any engine.
+    [Fact]
+    public void A_failed_update_says_so_when_no_working_engine_is_left()
+    {
+        Sandbox();
+        using var run = new Run();
+        Install(Package("one", "1"), run);
+        string stableExe = Path.Join(State, "bin", "NexusRelay.exe");
+        File.Delete(stableExe);  // what a quarantine leaves: the folder and its stamp, no engine
+        run.Out.GetStringBuilder().Clear();
+
+        run.FailAt = "mirror";
+        Assert.Throws<IOException>(() => new Installer(new Installer.Options { Source = Package("two", "2"), Mirror = true, Port = Port }, run.Host()).Run());
+        Assert.False(File.Exists(stableExe));
+        Assert.Matches("no working engine is left in|aucun moteur utilisable dans", run.Out.ToString());
+        Assert.Contains(stableExe, run.Out.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch("previous installation was put back|installation précédente a été remise en place", run.Out.ToString());
+
+        // The next installation that succeeds brings the engine back.
+        run.FailAt = null;
+        Install(Package("two", "2"), run);
+        Assert.Equal(0, Native.RunFile(stableExe, ["--schemas"]).Code);
     }
 
     [Fact]
