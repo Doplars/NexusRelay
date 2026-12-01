@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.6] - 2026-12-01
+
 ### Fixed
 - A blank Codex chat (opened, never sent a message, journal gone) no longer makes Codex's activity "unknown". One left
   open since 06/11 kept the relay from ever restarting Codex with its debugging port, so every wake of Codex was
@@ -1033,7 +1035,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...HEAD
+[1.18.6]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...v1.18.6
 [1.18.5]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...v1.18.5
 [1.18.4]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...v1.18.4
 [1.18.3]: https://github.com/pironjulien/NexusRelay/compare/v1.18.2...v1.18.3
