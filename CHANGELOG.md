@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.10] - 2026-12-01
+
+### Fixed
+- `wait_reply` on the id of one's own reply is refused at once, with the reason: a reply never gets an answer.
+  Codex waited 5 minutes that way during the three-agent test of 2026-12-01.
+- The journal names a busy peer ("Topic chat is still working") `pair occupé` instead of `chat introuvable`.
+
 ## [1.18.9] - 2026-12-01
 
 ### Removed
@@ -1066,7 +1073,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.9...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.10...HEAD
+[1.18.10]: https://github.com/pironjulien/NexusRelay/compare/v1.18.9...v1.18.10
 [1.18.9]: https://github.com/pironjulien/NexusRelay/compare/v1.18.8...v1.18.9
 [1.18.8]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...v1.18.8
 [1.18.7]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...v1.18.7

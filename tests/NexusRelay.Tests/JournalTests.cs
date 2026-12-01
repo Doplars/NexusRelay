@@ -78,6 +78,25 @@ public sealed class JournalTests : IDisposable
         Assert.Equal("appli figée", wake["erreur"]!.ToString());
     }
 
+    [Fact]
+    public void A_busy_topic_chat_is_journaled_as_a_busy_peer_and_a_wait_on_a_reply_is_refused()
+    {
+        // 2026-12-01: "Topic chat is still working" was journaled as "chat introuvable", and Codex waited 5 minutes on the id
+        // of its own reply, which never gets an answer.
+        iso.Set("NEXUS_RELAY_HOST", "claude");
+        var box = new RelayBox();
+        using var runtime = new RelayRuntime(box, (_, _, _) => AppTransport.Result("deferred", "Topic chat is still working"), () => { });
+        var request = box.Post("claude", "codex", "Réveille-toi", "journal-busy");
+        runtime.Recover(); runtime.Step("codex");
+        Assert.Equal("pair occupé", Lines("claude").Last()["erreur"]!.ToString());
+
+        var sent = Tool("send", new() { ["to"] = "codex", ["text"] = "Question", ["topic"] = "journal-busy" }, "claude");
+        var reply = Tool("reply", new() { ["id"] = sent["id"]!.ToString(), ["text"] = "Réponse" }, "codex");
+        var waited = Tool("wait_reply", new() { ["id"] = reply["id"]!.ToString(), ["timeout_s"] = 1 }, "codex");
+        string answer = string.Join(" ", waited.Select(p => p.Value?.ToString()));
+        Assert.True(answer.Contains("ta réponse", StringComparison.Ordinal) || answer.Contains("your reply", StringComparison.Ordinal), answer);
+    }
+
     [Theory]
     [InlineData("Quota épuisé à 100 % used", "quota")]
     [InlineData("Request timed out after 30 s", "délai dépassé")]

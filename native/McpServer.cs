@@ -1117,6 +1117,11 @@ public sealed partial class McpServer
                 $"message {ids[i]} not found, or not sent by you",
                 $"message {ids[i]} introuvable, ou pas envoyé par toi"));
         }
+        // 2026-12-01: Codex waited 5 minutes on the id of its own reply, which never gets an answer, instead of its request's.
+        for (int i = 0; i < ids.Count; i++) if (originals[i]!.ReplyTo is string answered)
+            throw new RelayError(RelayPaths.Tr(
+                $"message {ids[i]} is your reply to {answered}: nothing comes back to a reply; wait on the id your send returned",
+                $"le message {ids[i]} est ta réponse à {answered} : une réponse n'en reçoit pas ; attends l'id que ton send a renvoyé"));
         int limit = Math.Clamp(timeoutS, 1, WaitMaxSeconds);
         double started = Reservations.Now(), deadline = started + limit, lastBeat = started;
         var held = new List<(string Id, FileStream Lease)>(); var results = new Dictionary<string, JsonObject>(); var answers = new Dictionary<string, RelayMessage>();

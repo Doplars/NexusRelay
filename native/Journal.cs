@@ -33,6 +33,8 @@ public static partial class Journal
         (new(@"sidecar muet|sidecar mort|sidecar silent|sidecar dead", RegexOptions.IgnoreCase), "sidecar muet"),
         (new(@"jeton|premier plan tenu|foreground held|holds the mouse", RegexOptions.IgnoreCase), "jeton pris"),
         (new(@"routeur|router", RegexOptions.IgnoreCase), "routeur arrêté"),
+        // Before "topic chat": "Topic chat is still working" is a busy peer, not a missing chat (journal of 2026-12-01).
+        (new(@"still working|toujours en cours|en train de travailler", RegexOptions.IgnoreCase), "pair occupé"),
         (new(@"projet absent|projet .*introuvable|chat du sujet|project missing|project .*not found|topic chat", RegexOptions.IgnoreCase), "chat introuvable"),
         (new(@"délai dépassé|timeout|timed out", RegexOptions.IgnoreCase), "délai dépassé"),
         (new(@"figé|muet|ne répond pas|frozen|silent|not responding|hung", RegexOptions.IgnoreCase), "appli figée"),
