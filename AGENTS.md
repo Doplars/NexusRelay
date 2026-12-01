@@ -49,3 +49,14 @@ These rules apply to Claude, Codex and Antigravity alike.
 - A topic is the project, never a sub-task: each topic keeps one conversation per peer.
 - A bare YAML value containing `: ` in a SKILL.md front matter makes Antigravity reject the skill every 10 s; quote it.
 - After a PC restart, Antigravity's sidecar is dead until Antigravity starts again: check with `selftest`.
+- Microsoft Defender (30/11/2026, 1.18.1 and 1.18.2 quarantined as `Trojan:Win32/Bearfoos.A!ml`): the verdict is tied
+  to the exact file (one byte changed and the same engine runs), it comes minutes after the first runs (1.18.1 ran
+  for 4 minutes, then was quarantined), and an on-demand scan never shows it. Both engines embedded the 23 KB table
+  of Codex labels as a resource: data of that kind stays a file beside the engine. Check a release in two steps
+  before pinning or installing it: download its zip with `gh release download` (no "Internet" mark), run
+  `NexusRelay.exe --version`, then `--install --prepare-only` and `--promote-only` with `USERPROFILE` and
+  `LOCALAPPDATA` set to a temporary folder (the engine copies itself and runs its copies; no task, no daemon), and
+  run those copies again 8 minutes later. Always without a window, never a file marked "Internet".
+- The edit hooks of Codex and Antigravity must never be able to block editing: both apps take a failed hook command
+  as a refusal. Their lines end with `|| exit /b 0` (`Registration.FailOpen`); NexusSystem's
+  `CodexRelayUsesTheNativeEditGuard` test pins the Codex lines and changes with them.
