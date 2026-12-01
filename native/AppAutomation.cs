@@ -105,6 +105,9 @@ public static partial class AppAutomation
             if (known is not null && CodexSpace.Owns(known, box) && RelayBox.PlainPath(known.Cwd) != RelayBox.PlainPath(space["path"]!.ToString())) known = null; // Explicit execution-space migration: keep the verified old chat, start only in the chosen workspace.
             if (known is not null)
             {
+                // A chat the relay opened but failed to remember is registered from its journal's proof (the relay wake
+                // naming one of this mailbox's messages), never from the topic state alone.
+                if (!CodexSpace.Owns(known, box)) CodexSpace.RegisterHistory(box);
                 if (!CodexSpace.Owns(known, box) || RelayBox.PlainPath(known.Cwd) != RelayBox.PlainPath(space["path"]!.ToString())) return Outcome("failed", "Stored topic chat has no verified ownership in the configured execution space; nothing sent");
                 if (!AppSessions.CodexTurn(known.Path).Finished) return Outcome("deferred", "Topic chat is still working");
                 if (!Open(page, known.Id) || !AppTransport.Wait(() => Selected(page) == known.Id)) return Outcome("deferred", "Topic chat is not visible; no duplicate created");

@@ -495,6 +495,20 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void A_new_Codex_chat_is_remembered_once_Codex_writes_its_row()
+    {
+        // 2026-12-01: the wake's new chat was looked up before Codex wrote its row, never remembered, and the topic's next
+        // message was refused ("Stored topic chat has no verified ownership").
+        var box = iso.Box();
+        string workspace = CodexSpace.Configured()["path"]!.ToString(), db = Path.Join(iso.CodexHome, "state_5.sqlite");
+        Sqlite.Run(db, "CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,archived INTEGER,source TEXT DEFAULT 'vscode'); CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT);");
+        var late = Task.Run(() => { Thread.Sleep(1500); Sqlite.Run(db, $"INSERT INTO threads(id,rollout_path,cwd,archived) VALUES('fresh','x',{Sqlite.Q(workspace)},0);"); }, TestContext.Current.CancellationToken);
+        Assert.True(CodexSpace.Remember("selftest", "fresh", box));
+        late.Wait(TestContext.Current.CancellationToken);
+        Assert.True(box.State("codex-owned")?["threads"]?["fresh"]?["verified"]?.GetValue<bool>());
+    }
+
+    [Fact]
     public void Antigravity_port_maintenance_forgets_a_closed_app_and_tries_at_most_once_an_hour()
     {
         var box = iso.Box();

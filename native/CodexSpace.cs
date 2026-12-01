@@ -38,7 +38,10 @@ public static class CodexSpace
     }
     public static bool Remember(string topic, string id, RelayBox box)
     {
-        var chat = AppSessions.CodexChats().FirstOrDefault(c => c.Id == id);
+        // Codex writes a new chat's row a moment after the chat opens: 2026-12-01, the wake's chat was looked up too early,
+        // never remembered, and the topic's next message was refused as "no verified ownership".
+        AppChat? chat = null;
+        AppTransport.Wait(() => (chat = AppSessions.CodexChats().FirstOrDefault(c => c.Id == id)) is not null, 10);
         if (chat is null || chat.Child || Protected(id) || RelayBox.PlainPath(chat.Cwd) != RelayBox.PlainPath(Configured()["path"]!.ToString())) return false;
         var registry = box.State("codex-owned") ?? new JsonObject { ["threads"] = new JsonObject() };
         registry["threads"]![id] = new JsonObject { ["verified"] = true, ["topic"] = topic, ["workspace"] = chat.Cwd, ["verified_at"] = RelayBox.NowIso(), ["origin"] = "verified-relay-wake" };

@@ -286,14 +286,17 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void A_blank_Codex_chat_without_journal_does_not_make_the_app_busy()
     {
-        // 2026-12-01: a chat opened on 06/11 and never used (no user message, journal gone) kept Codex "unknown", so the
-        // relay never restarted Codex with its debugging port. A chat that received a message and lost its journal stays unknown.
+        // 2026-12-01: a chat opened on 06/11 and never used (no first message, no tokens, journal gone) kept Codex "unknown",
+        // so the relay never restarted Codex with its debugging port. A used chat that lost its journal stays unknown, even
+        // with has_user_event at 0: the Codex app leaves that column at 0 for chats that ran turns.
         string gone = Path.Join(iso.Root, "deleted.jsonl");
         Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"),
-            "CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,archived INTEGER,source TEXT DEFAULT 'vscode',has_user_event INTEGER NOT NULL DEFAULT 0); CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT);" +
-            $"INSERT INTO threads(id,rollout_path,cwd,archived,has_user_event) VALUES('blank',{Sqlite.Q(gone)},'workspace',0,0);");
+            "CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,archived INTEGER,source TEXT DEFAULT 'vscode',tokens_used INTEGER NOT NULL DEFAULT 0,has_user_event INTEGER NOT NULL DEFAULT 0,first_user_message TEXT NOT NULL DEFAULT ''); CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT);" +
+            $"INSERT INTO threads(id,rollout_path,cwd,archived) VALUES('blank',{Sqlite.Q(gone)},'workspace',0);");
         Assert.Equal("idle", Activity()["codex"]?["status"]?.ToString());
-        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"), $"INSERT INTO threads(id,rollout_path,cwd,archived,has_user_event) VALUES('used',{Sqlite.Q(gone)},'workspace',0,1);");
+        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"), $"INSERT INTO threads(id,rollout_path,cwd,archived,first_user_message) VALUES('used',{Sqlite.Q(gone)},'workspace',0,'NexusRelay: message from a peer for you');");
+        Assert.Equal("unknown", Activity()["codex"]?["status"]?.ToString());
+        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"), "DELETE FROM threads WHERE id='used';" + $"INSERT INTO threads(id,rollout_path,cwd,archived,tokens_used) VALUES('tokens',{Sqlite.Q(gone)},'workspace',0,129677);");
         Assert.Equal("unknown", Activity()["codex"]?["status"]?.ToString());
     }
 

@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.7] - 2026-12-01
+
+### Fixed
+- Codex's activity is read again for every chat that ran a turn. 1.18.6 took `has_user_event` as the sign that a chat
+  was used, but the Codex app leaves it at 0 even for chats that ran turns, so Codex always looked idle and could be
+  restarted while working. A chat now counts as used once it has a first message or used tokens.
+- A topic's next message reaches Codex again. The new chat of a wake was looked up before Codex wrote its row, was never
+  remembered as the relay's, and every later message of the topic was refused ("Stored topic chat has no verified
+  ownership"). The relay now waits for the row, and a chat it failed to remember is registered from its journal's proof
+  (the relay wake naming one of the mailbox's messages).
+
 ## [1.18.6] - 2026-12-01
 
 ### Fixed
@@ -1035,7 +1046,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...HEAD
+[1.18.7]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...v1.18.7
 [1.18.6]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...v1.18.6
 [1.18.5]: https://github.com/pironjulien/NexusRelay/compare/v1.18.4...v1.18.5
 [1.18.4]: https://github.com/pironjulien/NexusRelay/compare/v1.18.3...v1.18.4

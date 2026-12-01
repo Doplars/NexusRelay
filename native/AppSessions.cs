@@ -7,7 +7,7 @@ namespace NexusRelay;
 
 // Child: a subagent thread (spawn edge or subagent source), which runs inside its parent's turn.
 // Headless: a `codex exec` run outside the app, whose journal Codex may delete while the thread row stays.
-// Started: the chat received a user message (has_user_event); a blank chat never ran a turn and may have no journal.
+// Started: the chat holds a first user message or used tokens; a blank chat never ran a turn and may have no journal.
 public sealed record AppChat(string Id, string Path, string Cwd, bool Archived, bool Child, bool Headless = false, bool Started = true);
 // Status: the last Antigravity step's own status (DONE, ERROR, RUNNING…; TOOL_CALLS for a response asking for tools), when known.
 public sealed record AppTurn(bool Finished, double? At, string? Error = null, double? Last = null, string? Status = null);
@@ -26,13 +26,16 @@ public static partial class AppSessions
         {
             if (SqliteOpen(db, out handle, 1, 0) != 0) throw new RelayError("Codex app database cannot be opened read-only");
             _ = SqliteBusy(handle, 2000);
-            // has_user_event is read only where the schema has it: an older schema counts every chat as started.
-            string started = "1";
-            if (SqlitePrepare(handle, "SELECT COUNT(*) FROM pragma_table_info('threads') WHERE name='has_user_event'", -1, out statement, 0) == 0)
+            // A chat has started once it holds a first user message or used tokens. has_user_event is not that signal: the
+            // Codex app leaves it at 0 even for chats that ran turns (2026-12-01). Columns missing from an older schema
+            // count every chat as started.
+            var columns = new HashSet<string>(StringComparer.Ordinal);
+            if (SqlitePrepare(handle, "SELECT name FROM pragma_table_info('threads')", -1, out statement, 0) == 0)
             {
-                if (SqliteStep(statement) == 100 && SqliteInt(statement, 0) > 0) started = "t.has_user_event";
+                while (SqliteStep(statement) == 100) columns.Add(Text(statement, 0));
                 _ = SqliteFinalize(statement); statement = 0;
             }
+            string started = columns.Contains("first_user_message") && columns.Contains("tokens_used") ? "(t.first_user_message<>'' OR t.tokens_used>0)" : "1";
             string sql = "SELECT t.id,t.rollout_path,t.cwd,t.archived,EXISTS(SELECT 1 FROM thread_spawn_edges e WHERE e.child_thread_id=t.id) OR CASE WHEN json_valid(t.source) THEN json_type(t.source,'$.subagent') IS NOT NULL ELSE 0 END,t.source='exec'," + started + " FROM threads t";
             if (SqlitePrepare(handle, sql, -1, out statement, 0) != 0) throw new RelayError("Codex app database schema is unreadable");
             var result = new List<AppChat>();
