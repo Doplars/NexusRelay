@@ -1,6 +1,6 @@
 {
   "name": "nexus-relay",
-  "version": "1.18.10",
+  "version": "1.18.11",
   "description": "Direct link between Claude, Codex and Antigravity on one Windows PC: topic rooms, multi-agent review, delegated tasks. Served by the local NexusRelay daemon, installed by NexusSystem (or NexusRelay's get.ps1).",
   "author": {
     "name": "Julien Piron",
@@ -25,7 +25,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex || exit /b 0",
+              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex || echo %DATE% %TIME% edit_guard codex>>%USERPROFILE%\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0",
               "timeout": 15,
               "async": false
             }
@@ -38,7 +38,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex --finish-tool || exit /b 0",
+              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex --finish-tool || echo %DATE% %TIME% edit_guard codex>>%USERPROFILE%\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0",
               "timeout": 15,
               "async": false
             }
@@ -50,7 +50,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex --finish-session || exit /b 0",
+              "command": "cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex --finish-session || echo %DATE% %TIME% edit_guard codex>>%USERPROFILE%\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0",
               "timeout": 15,
               "async": false
             }

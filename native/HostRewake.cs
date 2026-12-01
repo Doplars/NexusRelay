@@ -25,10 +25,11 @@ public static partial class HostRewake
 
     public static int Run(string[] args)
     {
+        string? agent = null;
         try
         {
             int idx = Array.IndexOf(args, "--await-replies");
-            string me = RelayPaths.NormalizeAgent(idx + 1 < args.Length ? args[idx + 1] : "claude");
+            string me = agent = RelayPaths.NormalizeAgent(idx + 1 < args.Length ? args[idx + 1] : "claude");
             var host = RelayPaths.RelayHost();
             if (host != "all" && me != host)
                 return 0;
@@ -101,6 +102,8 @@ public static partial class HostRewake
         catch (Exception e) // Boundary: a hook never breaks the conversation; without a wake the host uses wait_reply.
         {
             Console.Error.WriteLine($"NexusRelay await-replies: {e.Message}");
+            // Its stderr reaches nobody (background hook): the failure is journaled, with the exception's type only.
+            if (agent is not null) Journal.Note(agent, "await_replies", null, "✗", null, e.GetType().Name);
             return 0;
         }
     }

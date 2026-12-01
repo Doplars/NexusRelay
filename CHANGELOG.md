@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.11] - 2026-12-01
+
+### Fixed
+- The edit guard writes the common journal (action `edit_guard`): a refused edit (`refus`, the holder, never the file
+  or the reason), a lease that could not be written, and a failed hook (the exception's type only). Before, even a
+  refusal left no line. A failed `--await-replies` or `--notice` hook is journaled too (`await_replies`, `notice`):
+  their error went only to a stderr nobody reads.
+- A hook line that cannot start the engine (missing, quarantined) still lets the action through and now leaves a dated
+  line in `~\.nexus\nexus-relay\hook-failures.log` (the Codex, Antigravity and Claude hook lines). On 30/11 the
+  quarantined engine left no trace at all.
+- A wake that throws leaves what a failed wake leaves (its `réveil` event, its journal line, `last_wake`, the per-topic
+  backoff) before the worker reports it. It left none of them, and was retried every 2 seconds.
+- The daemon log of the relay's own supervisor dates every line and records each start and exit with its exit code.
+
+### Added
+- `status()` keeps the last 20 failed wakes and worker errors (`failures`, newest first, a repeat counted on the
+  newest): `last_wake` is overwritten by the next wake and `bell.errors` cleared by the next success.
+- `status()` gives the paths of the logs that exist on the PC (`logs`): the daemon's output (under the workstation's
+  supervisor `~\.nexus\daemons\nexus-relay.log`, not the `~\.nexus\nexus-relay\daemon.log` the README named alone),
+  the supervisor's and the last update's logs, the journal folder, and the last hook lines that could not start the
+  engine. The README and the skills say so.
+
 ## [1.18.10] - 2026-12-01
 
 ### Fixed
@@ -1073,7 +1095,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.10...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.11...HEAD
+[1.18.11]: https://github.com/pironjulien/NexusRelay/compare/v1.18.10...v1.18.11
 [1.18.10]: https://github.com/pironjulien/NexusRelay/compare/v1.18.9...v1.18.10
 [1.18.9]: https://github.com/pironjulien/NexusRelay/compare/v1.18.8...v1.18.9
 [1.18.8]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...v1.18.8

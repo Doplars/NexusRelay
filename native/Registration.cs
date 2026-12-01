@@ -104,14 +104,27 @@ public static partial class Registration
     /// antivirus, blocked) lets the edit through, as Claude's hook (<c>|| true</c>) and the commit guard do. Codex and
     /// Antigravity run the line through cmd.exe and refuse the tool call when it fails; the engine itself always
     /// exits 0 and refuses a reserved file in its JSON answer, so nothing is lost while it runs. On 30/11/2026 the
-    /// engine was quarantined and, without this, both apps refused every file edit on the PC.</summary>
-    public const string FailOpen = " || exit /b 0";
+    /// engine was quarantined and, without this, both apps refused every file edit on the PC.
+    /// Since 1.18.11 the failure also leaves a dated line in <see cref="HookFailures"/> (the engine that would journal it
+    /// is the one missing), read back by <c>status()</c>. No quote and no parenthesis: cmd.exe strips the first and last
+    /// quotes of a /c line that holds more than two, and a profile path with a parenthesis would close a block, either of
+    /// which would make the whole line fail. Without quotes, a profile path with a space loses the line, never the edit;
+    /// the final <c>exit /b 0</c> runs in every case (the engine itself always exits 0 and refuses in its JSON).</summary>
+    public static string FailOpen(string agent, string hook = "edit_guard")
+        => $@" || echo %DATE% %TIME% {hook} {agent}>>%USERPROFILE%\.nexus\nexus-relay\{HookFailures} 2>nul & exit /b 0";
+
+    /// <summary>Claude Code runs its hooks with bash: same trace, ISO time in UTC, never a failed hook.</summary>
+    public static string ClaudeFailOpen(string hook)
+        => $" || {{ echo \"$(date -u +%Y-%m-%dT%H:%M:%SZ) {hook} claude\" >>\"$HOME/.nexus/nexus-relay/{HookFailures}\"; true; }} 2>/dev/null";
+
+    /// <summary>Hook lines that could not start the engine (missing, quarantined, blocked), in ~\.nexus\nexus-relay.</summary>
+    public const string HookFailures = "hook-failures.log";
 
     /// <summary>Hook command line. Without quotes unless the path needs them.</summary>
     public static string Command(string exe, string agent, string phase = "")
     {
         string quoted = exe.Contains(' ') ? $"\"{exe}\"" : exe;
-        return $"{quoted} --edit-guard {agent}" + (phase.Length > 0 ? " " + phase : "") + FailOpen;
+        return $"{quoted} --edit-guard {agent}" + (phase.Length > 0 ? " " + phase : "") + FailOpen(agent);
     }
 
     public static bool OurHandler(JsonNode? handler)

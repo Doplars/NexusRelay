@@ -226,7 +226,11 @@ JSON stays in the text block); an error comes back with `isError`.
    The daemon runs in the background under a small supervisor (`NexusRelay.exe --daemon`), started at logon by
    the scheduled task "NexusRelay" that `install.ps1` creates and starts (it replaces the task "Nexus Relay" of
    versions before 1.13.2). It reads `~\.nexus\daemons\specs\nexus-relay.json`, restarts the daemon when it stops, and
-   logs to `~\.nexus\nexus-relay\daemon.log`.
+   logs to `~\.nexus\nexus-relay\daemon.log` (every line dated, each start and exit with its code). On a workstation
+   whose shared daemon supervisor runs the spec instead, the daemon's output is in `~\.nexus\daemons\nexus-relay.log`.
+   `status()` gives the paths of the logs that exist (`logs`) and the last 20 failed wakes (`failures`); a hook that
+   could not start the engine (missing, quarantined) lets the action through and leaves a dated line in
+   `~\.nexus\nexus-relay\hook-failures.log`.
 
 3. **Connect the agents** — set the user environment variable `NEXUS_MCP_TOKEN` to the token, then:
 

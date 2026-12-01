@@ -54,10 +54,10 @@ public sealed class RegistrationTests : IDisposable
         {
             string command = Registration.Command(Exe, "codex", phase);
             Assert.DoesNotContain("\"", command);  // no quotes unless the path needs them
-            Assert.EndsWith(Registration.FailOpen, command, StringComparison.Ordinal);
+            Assert.EndsWith(Registration.FailOpen("codex"), command, StringComparison.Ordinal);
             Assert.True(Registration.OurHandler(new JsonObject { ["command"] = command }));
         }
-        Assert.Equal("\"C:\\A B\\NexusRelay.exe\" --edit-guard codex --finish-tool || exit /b 0", Registration.Command(@"C:\A B\NexusRelay.exe", "codex", "--finish-tool"));
+        Assert.Equal("\"C:\\A B\\NexusRelay.exe\" --edit-guard codex --finish-tool" + Registration.FailOpen("codex"), Registration.Command(@"C:\A B\NexusRelay.exe", "codex", "--finish-tool"));
         string manifest = Path.Join(iso.Root, "plugin.json");
         Write(manifest, new JsonObject { ["name"] = "nexus-relay", ["hooks"] = NativeHooks() });
         Assert.All(Registration.Events, e => Assert.True(Registration.ManifestCarriesGuard(manifest, e.Event)));
@@ -251,7 +251,7 @@ public sealed class RegistrationTests : IDisposable
         var data = Read(path);
         Assert.True(JsonNode.DeepEquals(data["autre"], new JsonObject { ["Stop"] = new JsonArray() }));
         var entry = data[Registration.AgyName]!;
-        Assert.Equal(Exe + " --edit-guard antigravity || exit /b 0", entry["PreToolUse"]![0]!["hooks"]![0]!["command"]?.ToString());
+        Assert.Equal(Exe + " --edit-guard antigravity" + Registration.FailOpen("antigravity"), entry["PreToolUse"]![0]!["hooks"]![0]!["command"]?.ToString());
         Assert.Contains("--finish-tool", entry["PostToolUse"]![0]!["hooks"]![0]!["command"]!.ToString());
         Assert.Contains("--finish-session", entry["Stop"]![0]!["command"]!.ToString());
         Assert.Equal("already declared", Registration.AntigravityHooks(home, Exe, Backups));

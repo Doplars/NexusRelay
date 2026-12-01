@@ -181,6 +181,7 @@ public static class DaemonSupervisor
                 // Boundary: an unreadable spec is retried with backoff instead of stopping the supervisor.
                 Settle(taken, launched: false);
                 Console.Error.WriteLine($"nexus-relay daemon : spec illisible ({specFile}) : {ex.Message}");
+                Log(Path.Join(StateDir(), "daemon.log"), $"supervisor: unreadable spec {specFile}: {ex.GetType().Name}: {ex.Message}");
                 pause = Math.Min(MaxPauseSeconds, Math.Max(2.0, pause * 2.0));
                 sleep(pause);
                 continue;
@@ -212,22 +213,45 @@ public static class DaemonSupervisor
 
                 using var logStream = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 using var logWriter = TextWriter.Synchronized(new StreamWriter(logStream, new UTF8Encoding(false)) { AutoFlush = true });
-                proc.OutputDataReceived += (_, e) => { if (e.Data is not null) logWriter.WriteLine(e.Data); };
-                proc.ErrorDataReceived += (_, e) => { if (e.Data is not null) logWriter.WriteLine(e.Data); };
+                // Every line dated, and each start and exit with its code: without them a crash loop could not be told
+                // from one old error (the log had neither before 1.18.11).
+                logWriter.WriteLine($"{Stamp()} supervisor: daemon started, pid {proc.Id}, {exe}");
+                proc.OutputDataReceived += (_, e) => { if (e.Data is not null) logWriter.WriteLine($"{Stamp()} {e.Data}"); };
+                proc.ErrorDataReceived += (_, e) => { if (e.Data is not null) logWriter.WriteLine($"{Stamp()} {e.Data}"); };
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 proc.WaitForExit();
                 exitCode = proc.ExitCode;
+                logWriter.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Stamp()} supervisor: daemon exited with code {exitCode} after {clock() - started:0.#} s"));
             }
-            catch
+            catch (Exception ex)
             {
                 Settle(taken, launched: false);
+                Log(logPath, $"supervisor: daemon not started or not followed: {ex.GetType().Name}: {ex.Message}");
                 throw;
             }
 
             double up = clock() - started;
             pause = exitCode == 0 && up >= MinUpSeconds ? 0.0 : Math.Min(MaxPauseSeconds, Math.Max(2.0, pause * 2.0));
             sleep(pause > 0 ? pause : 0.5);
+        }
+    }
+
+    /// <summary>Local time of a daemon.log line, the format of the workstation supervisor's own daemon logs.</summary>
+    public static string Stamp() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static void Log(string logPath, string line)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            using var stream = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+            writer.WriteLine($"{Stamp()} {line}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The log never stops the supervisor.
         }
     }
 

@@ -1526,7 +1526,40 @@ public sealed partial class McpServer
             ["incidents"] = Incidents(box),
             ["reservations"] = ActiveReservationsArray(box),
             ["selftest"] = selftestArr,
+            ["failures"] = box.State("failures")?["items"]?.DeepClone() ?? new JsonArray(),
+            ["logs"] = Logs(),
         };
+    }
+
+    /// <summary>The logs that exist on this PC, so an agent finds them without guessing: the daemon's output (under the
+    /// workstation's supervisor ~\.nexus\daemons\nexus-relay.log, under the relay's own ~\.nexus\nexus-relay\daemon.log,
+    /// most recent first), the workstation supervisor's log, the last update, the common journal, and the hook lines
+    /// that could not start the engine (last five).</summary>
+    public static JsonObject Logs()
+    {
+        string home = RelayPaths.UserHome(), state = DaemonSupervisor.StateDir(), daemons = Path.Join(home, ".nexus", "daemons");
+        var logs = new JsonObject();
+        var daemon = new[] { Path.Join(daemons, "nexus-relay.log"), Path.Join(state, "daemon.log") }.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+        if (daemon.Count > 0) logs["daemon"] = new JsonArray(daemon.Select(p => (JsonNode)p).ToArray());
+        foreach (var (key, path) in new[] { ("supervisor", Path.Join(daemons, "supervisor.log")), ("update", Path.Join(state, "update.log")) })
+            if (File.Exists(path)) logs[key] = path;
+        string journal = Path.Join(Journal.Root(), "relay");
+        if (Directory.Exists(journal)) logs["journal"] = journal;
+        string hooks = Path.Join(state, Registration.HookFailures);
+        if (File.Exists(hooks))
+        {
+            var last = new List<string>();
+            try
+            {
+                using var stream = new FileStream(hooks, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                stream.Seek(Math.Max(0, stream.Length - 4096), SeekOrigin.Begin);
+                using var reader = new StreamReader(stream);
+                last = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(5).ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Path still given. */ }
+            logs["hook_failures"] = new JsonObject { ["path"] = hooks, ["last"] = new JsonArray(last.Select(l => (JsonNode)l).ToArray()) };
+        }
+        return logs;
     }
 
     private static JsonObject ToolSelftest(JsonObject args, string me, RelayBox box)

@@ -8,7 +8,9 @@ namespace NexusRelay;
 
 /// <summary>
 /// Common journal of the Nexus tools (NexusShared/journal/FORMAT.md, v1), product "relay": one line per action (send,
-/// reply, read, wait_reply, wake, livraison, tour) in %USERPROFILE%\.nexus\journal\relay\&lt;agent&gt;\&lt;YYYY-MM&gt;.jsonl.
+/// reply, read, wait_reply, cancel, close, wake, livraison, tour, expiration; edit_guard for a refused edit, a lease
+/// that could not be written or a failed edit hook; await_replies and notice for a failed Claude hook) in
+/// %USERPROFILE%\.nexus\journal\relay\&lt;agent&gt;\&lt;YYYY-MM&gt;.jsonl.
 /// `agent`: the AI that acts (for a wake, a delivery or a stopped turn: the one that sent the request); `app`: the
 /// targeted peer; `appel`: the message id, only when it has the shape of an id. NEVER the text of a message: `erreur`
 /// is a short cause (filtre, quota, appli figée…) or the start of an error cut at the first quote, colon, parenthesis

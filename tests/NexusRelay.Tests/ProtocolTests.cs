@@ -88,11 +88,99 @@ public sealed class ProtocolTests : IDisposable
         Assert.Equal(0, open.Code);
         Assert.Equal("", open.Out.Trim());
         Assert.NotEqual("", open.Err.Trim());  // cmd.exe names the missing engine: the agent is told, the edit goes through
-        Assert.NotEqual(0, Hook(absent[..^Registration.FailOpen.Length]).Code);  // what 1.18.3 declared
+        Assert.NotEqual(0, Hook(absent[..^Registration.FailOpen("antigravity").Length]).Code);  // what 1.18.3 declared
         // The Codex plugin and Claude's hooks carry the same rule in their own manifests.
         string manifests = Path.Join(Paths.Repo(), "plugin");
         foreach (var command in JsonNode.Parse(File.ReadAllText(Path.Join(manifests, ".codex-plugin", "plugin.json")))!["hooks"]!["hooks"]!.AsObject().SelectMany(e => e.Value!.AsArray()).SelectMany(g => g!["hooks"]!.AsArray()).Select(h => h!["command"]!.ToString()))
-            Assert.EndsWith(Registration.FailOpen, command, StringComparison.Ordinal);
+            Assert.EndsWith(Registration.FailOpen("codex"), command, StringComparison.Ordinal);
+    }
+
+    /// <summary>Raw cmd.exe /d /c line, as Codex and Antigravity hand it to cmd.exe (no argument re-quoting).</summary>
+    private static Ran Cmd(string line, string input, IDictionary<string, string?> env)
+    {
+        var start = Native.Start("cmd.exe", [], env: env);
+        start.Arguments = "/d /c " + line;
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+        process.StandardInput.Write(input); process.StandardInput.Close();
+        Assert.True(process.WaitForExit(30_000), line);
+        return new(process.ExitCode, output.Result, error.Result);
+    }
+
+    [Fact]
+    public void A_hook_that_cannot_start_the_engine_leaves_a_trace_and_never_blocks()
+    {
+        // 30/11/2026: the quarantined engine left no trace at all, the hooks' fallback being silent by design. Every hook
+        // line now dates its failure in ~\.nexus\nexus-relay\hook-failures.log, and still never fails, whatever the profile path.
+        const string agyEvent = """{"conversationId":"conv-trace","stepIdx":1,"toolCall":{"args":{"Path":"C:\\x.txt"}}}""";
+        string codexManifest = Path.Join(Paths.Repo(), "plugin", ".codex-plugin", "plugin.json");
+        var codexLines = JsonNode.Parse(File.ReadAllText(codexManifest))!["hooks"]!["hooks"]!.AsObject().SelectMany(e => e.Value!.AsArray()).SelectMany(g => g!["hooks"]!.AsArray()).Select(h => h!["command"]!.ToString()).ToList();
+        Assert.Equal(3, codexLines.Count);
+        foreach (string profile in new[] { "plain", "with space", "with(paren)" })
+        {
+            string home = Path.Join(iso.Root, "profiles", profile);
+            string state = Path.Join(home, ".nexus", "nexus-relay");
+            Directory.CreateDirectory(state);
+            var env = new Dictionary<string, string?> { ["USERPROFILE"] = home };
+            foreach (string line in codexLines.Append(Registration.Command(Path.Join(home, "absent", "NexusRelay.exe"), "antigravity")))
+            {
+                var ran = Cmd(line, agyEvent, env);
+                Assert.True(ran.Code == 0, $"{profile}: {line} -> {ran.Code} {ran.Err}");
+                Assert.Equal("", ran.Out.Trim());
+            }
+            string log = Path.Join(state, Registration.HookFailures);
+            if (!profile.Contains(' ', StringComparison.Ordinal))
+            {
+                var lines = File.ReadAllLines(log);
+                Assert.Equal(4, lines.Length);
+                Assert.Equal(3, lines.Count(l => l.TrimEnd().EndsWith("edit_guard codex", StringComparison.Ordinal)));
+                Assert.Single(lines, l => l.TrimEnd().EndsWith("edit_guard antigravity", StringComparison.Ordinal));
+            }
+        }
+        // With the engine present, the same lines answer as before and leave nothing.
+        string installed = Path.Join(iso.Root, "profiles", "installed");
+        string bin = Path.Join(installed, ".nexus", "nexus-relay", "bin");
+        Directory.CreateDirectory(bin);
+        var engine = Cmd(Registration.Command(Native.Exe, "antigravity"), agyEvent, new Dictionary<string, string?> { ["USERPROFILE"] = installed });
+        Assert.Equal(0, engine.Code);
+        Assert.False(File.Exists(Path.Join(installed, ".nexus", "nexus-relay", Registration.HookFailures)));
+
+        // Claude Code's hooks run with bash (Git for Windows): same trace, never a failed hook.
+        string bash = GitBash();
+        string claudeHome = Path.Join(iso.Root, "profiles", "claude");
+        Directory.CreateDirectory(Path.Join(claudeHome, ".nexus", "nexus-relay"));
+        var hooks = JsonNode.Parse(File.ReadAllText(Path.Join(Paths.Repo(), "plugin", "hooks", "hooks.json")))!["hooks"]!.AsObject();
+        var short_ = hooks.SelectMany(e => e.Value!.AsArray()).SelectMany(g => g!["hooks"]!.AsArray()).Where(h => h!["asyncRewake"] is null).Select(h => h!["command"]!.ToString()).ToList();
+        Assert.Equal(7, short_.Count);
+        foreach (string line in short_)
+        {
+            string hook = line.Contains("--notice", StringComparison.Ordinal) ? "notice" : "edit_guard";
+            Assert.EndsWith(Registration.ClaudeFailOpen(hook), line, StringComparison.Ordinal);
+            var ran = Native.RunFile(bash, ["-c", line], "{}", env: new Dictionary<string, string?> { ["HOME"] = claudeHome.Replace('\\', '/') });
+            Assert.True(ran.Code == 0, $"{line} -> {ran.Code} {ran.Err}");
+        }
+        var traces = File.ReadAllLines(Path.Join(claudeHome, ".nexus", "nexus-relay", Registration.HookFailures));
+        Assert.Equal(7, traces.Length);
+        Assert.Equal(2, traces.Count(l => l.EndsWith(" notice claude", StringComparison.Ordinal)));
+        Assert.All(traces, l => Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z (edit_guard|notice) claude$", l));
+
+        // status() names the file and its last lines.
+        iso.Set("USERPROFILE", claudeHome);
+        var logs = McpServer.Logs();
+        Assert.Equal(Path.Join(claudeHome, ".nexus", "nexus-relay", Registration.HookFailures), logs["hook_failures"]!["path"]!.ToString());
+        Assert.Equal(5, logs["hook_failures"]!["last"]!.AsArray().Count);
+    }
+
+    /// <summary>Git for Windows' bash, the one Claude Code runs hooks with (never WSL's bash.exe of System32).</summary>
+    private static string GitBash()
+    {
+        string execPath = Native.RunFile("git", ["--exec-path"]).Out.Trim().Replace('/', '\\');
+        for (var dir = new DirectoryInfo(execPath); dir is not null; dir = dir.Parent)
+        {
+            string candidate = Path.Join(dir.FullName, "bin", "bash.exe");
+            if (File.Exists(candidate)) return candidate;
+        }
+        throw new FileNotFoundException("Git for Windows' bash.exe not found from " + execPath);
     }
 
     [Fact]

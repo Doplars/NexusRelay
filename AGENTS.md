@@ -58,5 +58,8 @@ These rules apply to Claude, Codex and Antigravity alike.
   `LOCALAPPDATA` set to a temporary folder (the engine copies itself and runs its copies; no task, no daemon), and
   run those copies again 8 minutes later. Always without a window, never a file marked "Internet".
 - The edit hooks of Codex and Antigravity must never be able to block editing: both apps take a failed hook command
-  as a refusal. Their lines end with `|| exit /b 0` (`Registration.FailOpen`); NexusSystem's
-  `CodexRelayUsesTheNativeEditGuard` test pins the Codex lines and changes with them.
+  as a refusal. Their lines end with `|| echo … >>%USERPROFILE%\.nexus\nexus-relay\hook-failures.log 2>nul & exit /b 0`
+  (`Registration.FailOpen`: a dated trace, then exit 0 in every case; no quote or parenthesis in it, cmd.exe would
+  strip quotes or fail on a profile path with a parenthesis), Claude's `|| { echo … >>…; true; } 2>/dev/null`
+  (`Registration.ClaudeFailOpen`). NexusSystem's `CodexRelayUsesTheNativeEditGuard` and
+  `ClaudeRelayHooksUseTheStableEngine` tests pin these lines and change with them.

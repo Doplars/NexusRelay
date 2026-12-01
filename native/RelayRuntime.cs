@@ -150,7 +150,13 @@ public sealed class RelayRuntime : IDisposable
                 }
                 errors.TryRemove(name, out _);
             }
-            catch (Exception e) { errors[name] = $"{e.GetType().Name}: {e.Message}"; Console.Error.WriteLine($"{name}: {e.Message}"); } // Boundary: a worker failure is reported in health, the worker loop goes on.
+            catch (Exception e) // Boundary: a worker failure is reported in health and kept in the failure history; the worker loop goes on.
+            {
+                errors[name] = $"{e.GetType().Name}: {e.Message}"; Console.Error.WriteLine($"{name}: {e.Message}");
+                if (e.Data[RecordedKey] is not true)   // a wake that threw is already in the history
+                    try { RememberFailure(box, new JsonObject { ["kind"] = "worker", ["worker"] = name, ["reason"] = errors[name] }); }
+                    catch (Exception history) when (history is IOException or UnauthorizedAccessException) { /* Health still reports it. */ }
+            }
             activity.Dispose();
             beats[name] = Reservations.Now();
             try { await Task.Delay(TimeSpan.FromSeconds(name == "rangement" ? 10 : 2), stop.Token); } catch (OperationCanceledException) { /* Stopping: the loop condition ends the worker. */ }
@@ -209,13 +215,21 @@ public sealed class RelayRuntime : IDisposable
         }
         JsonObject result;
         try { result = waker(agent, messages, Submitting); }
-        catch
+        catch (Exception e)
         {
+            bool submitted = false;
             foreach (var item in owned)
             {
                 if (box.ClaimOf(item.Message.Id, item.Attempt)?["phase"]?.ToString() == "claimed") box.Release(item.Message.Id, item.Attempt, "native-codex");
-                else box.SetClaim(item.Message.Id, item.Attempt, "native-codex", "uncertain", new() { ["reason"] = "Wake interrupted after submission intent; never replayed" });
+                else { submitted = true; box.SetClaim(item.Message.Id, item.Attempt, "native-codex", "uncertain", new() { ["reason"] = "Wake interrupted after submission intent; never replayed" }); }
             }
+            // A wake that throws leaves what a failed one leaves (event, journal line, last wake, backoff, failure
+            // history) before the worker reports it in bell.errors, which the next success clears.
+            Record(agent, group.Key, messages, holds, now, new JsonObject
+            {
+                ["status"] = submitted ? "uncertain" : "failed", ["reason"] = $"{e.GetType().Name}: {e.Message}", ["via"] = "exception",
+            });
+            e.Data[RecordedKey] = true;
             throw;
         }
         foreach (var item in owned)
@@ -227,12 +241,52 @@ public sealed class RelayRuntime : IDisposable
                 box.SetClaim(item.Message.Id, item.Attempt, "native-codex", result["status"]!.ToString() == "started" ? "delivered" : "uncertain", new() { ["conversation"] = result["conversation"]?.DeepClone() });
             else box.Release(item.Message.Id, item.Attempt, "native-codex");
         }
+        return Record(agent, group.Key, messages, holds, now, result);
+    }
+    private const string RecordedKey = "nexus-relay.recorded";
+    /// <summary>Failures kept for status: last_wake is overwritten by the next wake and bell.errors cleared by the next
+    /// success, so a failure seen by nobody left no trace. Newest first.</summary>
+    public const int FailureHistory = 20;
+    private static readonly Lock FailuresGate = new();
+    private static readonly string[] FailureKey = ["kind", "agent", "topic", "status", "reason", "worker"];
+    /// <summary>A wake that did not reach its peer. Deferred and skipped are waits (quota, user active, busy peer), not failures.</summary>
+    public static bool FailedWake(string? status) => status is not ("started" or "delivered" or "deferred" or "skipped");
+    /// <summary>Adds a failure to the bounded history (state "failures"); the same failure again (kind, agent, topic,
+    /// status, reason, worker) counts on the newest entry instead of pushing the others out.</summary>
+    public static void RememberFailure(RelayBox box, JsonObject failure)
+    {
+        static string Key(JsonObject o) => string.Join('\u001f', FailureKey.Select(k => o[k]?.ToString() ?? ""));
+        lock (FailuresGate)
+        {
+            var items = (box.State("failures")?["items"] as JsonArray ?? []).OfType<JsonObject>().Select(i => (JsonObject)i.DeepClone()).ToList();
+            string at = RelayBox.NowIso();
+            if (items.Count > 0 && Key(items[0]) == Key(failure))
+            {
+                items[0]["count"] = (items[0]["count"]?.GetValue<int>() ?? 1) + 1;
+                items[0]["last_at"] = at;
+                if (failure["messages"] is JsonNode ids) items[0]["messages"] = ids.DeepClone();
+            }
+            else
+            {
+                failure["at"] = at;
+                failure["count"] = 1;
+                items.Insert(0, failure);
+            }
+            box.SetState("failures", new JsonObject { ["items"] = new JsonArray(items.Take(FailureHistory).Select(i => (JsonNode)i).ToArray()) });
+        }
+    }
+    /// <summary>What a wake leaves, whatever its outcome: journal line, per-topic backoff, last wake, events, ring, and
+    /// a failed one in the bounded failure history.</summary>
+    private JsonObject Record(string agent, string topic, List<RelayMessage> messages, JsonObject holds, double now, JsonObject result)
+    {
         string? status = result["status"]?.ToString();
         Journal.Note(messages[0].Sender, "wake", agent, Journal.WakeIssues.GetValueOrDefault(status ?? "", "✗"), (Reservations.Now() - now) * 1000,
             status is "started" ? null : result["reason"]?.ToString(), messages[0].Id, result["via"]?.ToString(), AppTransport.Truth(result["activated"]));
-        int failed = status is "deferred" or "failed" or "refused" ? (holds[group.Key]?["streak"]?.GetValue<int>() ?? 0) + 1 : 0;
-        holds[group.Key] = new JsonObject { ["status"] = status, ["streak"] = failed, ["tried"] = now, ["reason"] = result["reason"]?.DeepClone() };
-        result["at"] = RelayBox.NowIso(); result["tried"] = now; result["topic"] = group.Key; result["holds"] = holds.DeepClone(); result["streak"] = failed;
+        if (FailedWake(status))
+            RememberFailure(box, new JsonObject { ["kind"] = "wake", ["agent"] = agent, ["topic"] = topic, ["status"] = status, ["reason"] = result["reason"]?.DeepClone(), ["via"] = result["via"]?.DeepClone(), ["messages"] = new JsonArray(messages.Select(m => JsonValue.Create(m.Id)).ToArray()) });
+        int failed = status is "deferred" or "failed" or "refused" ? (holds[topic]?["streak"]?.GetValue<int>() ?? 0) + 1 : 0;
+        holds[topic] = new JsonObject { ["status"] = status, ["streak"] = failed, ["tried"] = now, ["reason"] = result["reason"]?.DeepClone() };
+        result["at"] = RelayBox.NowIso(); result["tried"] = now; result["topic"] = topic; result["holds"] = holds.DeepClone(); result["streak"] = failed;
         result["messages"] = new JsonArray(messages.Select(m => JsonValue.Create(m.Id)).ToArray()); box.SetState($"wake-{agent}", result);
         foreach (var message in messages)
         {
@@ -286,6 +340,8 @@ public sealed class RelayRuntime : IDisposable
             box.SetRingState(id, ring);
             if (status != "started") Journal.Note(message.Sender, "wake", "claude", "✗", null, reason, id, "claude-inbox");
         }
+        if (FailedWake(status))
+            RememberFailure(box, new JsonObject { ["kind"] = "wake", ["agent"] = "claude", ["status"] = status, ["reason"] = reason, ["via"] = "claude receipt", ["messages"] = new JsonArray(ids.Select(i => JsonValue.Create(i)).ToArray()) });
         if (box.State("wake-claude") is JsonObject last && last["messages"] is JsonArray listed && listed.Any(m => ids.Contains(m?.ToString())))
         {
             last["status"] = status; last["reason"] = reason; last["receipt_at"] = RelayBox.NowIso(); box.SetState("wake-claude", last);

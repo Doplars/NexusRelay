@@ -97,10 +97,13 @@ public static partial class EditGuard
         note = null;
         if (files.Count == 0)
             return null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         box ??= new RelayBox();
         var hits = Reservations.Blocking(agent, files, box, conversation);
         if (hits.Count > 0)
         {
+            // Journaled without the file or the reason (they may name private paths): the holder and a fixed cause.
+            Journal.Note(agent, Action, hits[0]["agent"]?.GetValue<string>(), "refus", watch.Elapsed.TotalMilliseconds, "fichier réservé");
             var lines = string.Join("; ", hits.Take(5).Select(h =>
                 RelayPaths.Tr(
                     $"{h["file"]?.GetValue<string>()} reserved by {h["agent"]?.GetValue<string>()} ({h["reason"]?.GetValue<string>()}) until {h["expires"]?.GetValue<string>()}",
@@ -135,11 +138,15 @@ public static partial class EditGuard
         }
         catch (RelayError ex)
         {
-            // Bookkeeping only: a lease that cannot be written never blocks the edit.
+            // Bookkeeping only: a lease that cannot be written never blocks the edit, but it is journaled.
             Console.Error.WriteLine(ex.Message);
+            Journal.Note(agent, Action, null, "✗", watch.Elapsed.TotalMilliseconds, "bail non écrit");
         }
         return null;
     }
+
+    /// <summary>Common journal action of the edit hooks: refusals, leases that could not be written, failures.</summary>
+    public const string Action = "edit_guard";
 
     /// <summary>Non-blocking context for the agent (Claude reads additionalContext; the other hosts get it on stderr).</summary>
     public static JsonObject? Note(string agent, string note)
@@ -169,10 +176,12 @@ public static partial class EditGuard
     }
     public static int RunCli(IReadOnlyList<string> args)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string? agent = null;
         try
         {
             var nonFlagArgs = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
-            var agent = nonFlagArgs.Count > 0
+            agent = nonFlagArgs.Count > 0
                 ? RelayPaths.NormalizeAgent(nonFlagArgs[0])
                 : Reservations.WhoAmI();
 
@@ -218,8 +227,10 @@ public static partial class EditGuard
         }
         catch (Exception ex)
         {
-            // Boundary: the edit hook reports and never blocks or crashes the agent.
+            // Boundary: the edit hook reports and never blocks or crashes the agent. Journaled with the exception's type
+            // only (its message may carry a path); an agent that could not be resolved is journaled by nobody.
             Console.Error.WriteLine($"NexusRelay edit_guard: {ex.Message}");
+            if (agent is not null) Journal.Note(agent, Action, null, "✗", watch.Elapsed.TotalMilliseconds, ex.GetType().Name);
             return 0;
         }
     }
