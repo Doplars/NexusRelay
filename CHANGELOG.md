@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A blank Codex chat (opened, never sent a message, journal gone) no longer makes Codex's activity "unknown". One left
+  open since 06/11 kept the relay from ever restarting Codex with its debugging port, so every wake of Codex was
+  deferred once Codex was opened without the port.
+
 ### Removed
 - CI: the zizmor workflow audit. CodeQL (language `actions`) and OpenSSF Scorecard already audit the workflows.
 

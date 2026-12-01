@@ -7,7 +7,8 @@ namespace NexusRelay;
 
 // Child: a subagent thread (spawn edge or subagent source), which runs inside its parent's turn.
 // Headless: a `codex exec` run outside the app, whose journal Codex may delete while the thread row stays.
-public sealed record AppChat(string Id, string Path, string Cwd, bool Archived, bool Child, bool Headless = false);
+// Started: the chat received a user message (has_user_event); a blank chat never ran a turn and may have no journal.
+public sealed record AppChat(string Id, string Path, string Cwd, bool Archived, bool Child, bool Headless = false, bool Started = true);
 // Status: the last Antigravity step's own status (DONE, ERROR, RUNNING…; TOOL_CALLS for a response asking for tools), when known.
 public sealed record AppTurn(bool Finished, double? At, string? Error = null, double? Last = null, string? Status = null);
 
@@ -25,12 +26,19 @@ public static partial class AppSessions
         {
             if (SqliteOpen(db, out handle, 1, 0) != 0) throw new RelayError("Codex app database cannot be opened read-only");
             _ = SqliteBusy(handle, 2000);
-            const string sql = "SELECT t.id,t.rollout_path,t.cwd,t.archived,EXISTS(SELECT 1 FROM thread_spawn_edges e WHERE e.child_thread_id=t.id) OR CASE WHEN json_valid(t.source) THEN json_type(t.source,'$.subagent') IS NOT NULL ELSE 0 END,t.source='exec' FROM threads t";
+            // has_user_event is read only where the schema has it: an older schema counts every chat as started.
+            string started = "1";
+            if (SqlitePrepare(handle, "SELECT COUNT(*) FROM pragma_table_info('threads') WHERE name='has_user_event'", -1, out statement, 0) == 0)
+            {
+                if (SqliteStep(statement) == 100 && SqliteInt(statement, 0) > 0) started = "t.has_user_event";
+                _ = SqliteFinalize(statement); statement = 0;
+            }
+            string sql = "SELECT t.id,t.rollout_path,t.cwd,t.archived,EXISTS(SELECT 1 FROM thread_spawn_edges e WHERE e.child_thread_id=t.id) OR CASE WHEN json_valid(t.source) THEN json_type(t.source,'$.subagent') IS NOT NULL ELSE 0 END,t.source='exec'," + started + " FROM threads t";
             if (SqlitePrepare(handle, sql, -1, out statement, 0) != 0) throw new RelayError("Codex app database schema is unreadable");
             var result = new List<AppChat>();
             int code;
             while ((code = SqliteStep(statement)) == 100)
-                result.Add(new(Text(statement, 0), Text(statement, 1), Text(statement, 2), SqliteInt(statement, 3) != 0, SqliteInt(statement, 4) != 0, SqliteInt(statement, 5) != 0));
+                result.Add(new(Text(statement, 0), Text(statement, 1), Text(statement, 2), SqliteInt(statement, 3) != 0, SqliteInt(statement, 4) != 0, SqliteInt(statement, 5) != 0, SqliteInt(statement, 6) != 0));
             if (code != 101) throw new RelayError("Codex app database read did not finish");
             return result;
         }

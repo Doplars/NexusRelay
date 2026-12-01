@@ -46,7 +46,9 @@ public static partial class AppLifecycle
             {
                 if (!File.Exists(Path.Join(AppSessions.CodexHome, "state_5.sqlite"))) return AppTransport.Result("unknown", "Codex activity database unavailable");
                 // Subagents run inside their parent's turn and `codex exec` runs outside the app: only open app chats count.
-                foreach (var chat in AppSessions.CodexChats().Where(c => !c.Archived && !c.Child && !c.Headless))
+                // A blank chat (no user message) never ran a turn: 2026-12-01, one left open since 06/11 without a journal
+                // kept Codex "unknown", so the relay never restarted it with its debugging port and every wake was deferred.
+                foreach (var chat in AppSessions.CodexChats().Where(c => !c.Archived && !c.Child && !c.Headless && c.Started))
                 {
                     if (!File.Exists(chat.Path)) return AppTransport.Result("unknown", "An open Codex chat has no readable turn journal");
                     var turn = AppSessions.CodexTurn(chat.Path);

@@ -284,6 +284,20 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void A_blank_Codex_chat_without_journal_does_not_make_the_app_busy()
+    {
+        // 2026-12-01: a chat opened on 06/11 and never used (no user message, journal gone) kept Codex "unknown", so the
+        // relay never restarted Codex with its debugging port. A chat that received a message and lost its journal stays unknown.
+        string gone = Path.Join(iso.Root, "deleted.jsonl");
+        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"),
+            "CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,archived INTEGER,source TEXT DEFAULT 'vscode',has_user_event INTEGER NOT NULL DEFAULT 0); CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT);" +
+            $"INSERT INTO threads(id,rollout_path,cwd,archived,has_user_event) VALUES('blank',{Sqlite.Q(gone)},'workspace',0,0);");
+        Assert.Equal("idle", Activity()["codex"]?["status"]?.ToString());
+        Sqlite.Run(Path.Join(iso.CodexHome, "state_5.sqlite"), $"INSERT INTO threads(id,rollout_path,cwd,archived,has_user_event) VALUES('used',{Sqlite.Q(gone)},'workspace',0,1);");
+        Assert.Equal("unknown", Activity()["codex"]?["status"]?.ToString());
+    }
+
+    [Fact]
     public void Codex_long_running_turn_remains_busy_until_durable_completion()
     {
         string log = Path.Join(iso.Root, "rollout.jsonl");
