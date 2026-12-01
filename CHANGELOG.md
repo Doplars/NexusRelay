@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.9] - 2026-12-01
+
+### Removed
+- The map of Antigravity's interface is no longer surveyed every 30 minutes, nor shown by `status` and `selftest`:
+  since 1.18.8 the relay reaches Antigravity only through its official sidecar APIs. Codex's map is kept.
+
 ## [1.18.8] - 2026-12-01
 
 ### Changed
@@ -1060,7 +1066,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English tool descriptions with titles and MCP annotations; `reply` accepts `done`/`refused`/`failed` and
   `agree`/`disagree`.
 
-[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.8...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusRelay/compare/v1.18.9...HEAD
+[1.18.9]: https://github.com/pironjulien/NexusRelay/compare/v1.18.8...v1.18.9
 [1.18.8]: https://github.com/pironjulien/NexusRelay/compare/v1.18.7...v1.18.8
 [1.18.7]: https://github.com/pironjulien/NexusRelay/compare/v1.18.6...v1.18.7
 [1.18.6]: https://github.com/pironjulien/NexusRelay/compare/v1.18.5...v1.18.6

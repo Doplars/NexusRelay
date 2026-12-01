@@ -162,7 +162,7 @@ public static partial class NativeCards
     }
     public static JsonObject Overview()
     {
-        var result=new JsonObject();foreach(var app in new[]{"codex","antigravity"}){var card=Cards(app).FirstOrDefault();if(card is null){result[app]=new JsonObject{["status"]=RelayPaths.Tr("no map yet","pas encore de carte")};continue;}var marks=card["landmarks"] as JsonObject??new();result[app]=new JsonObject{["version"]=card["version"]?.DeepClone(),["surveyed_at"]=card["surveyed_at"]?.DeepClone(),["elements"]=(card["elements"] as JsonArray)?.Count??0,["missing"]=new JsonArray(marks.Where(p=>p.Value is null).Select(p=>p.Key).Order(StringComparer.Ordinal).Select(p=>(JsonNode?)JsonValue.Create(p)).ToArray()),["unverified"]=new JsonArray(marks.Where(p=>p.Value is JsonObject value&&value["path"] is null).Select(p=>p.Key).Order(StringComparer.Ordinal).Select(p=>(JsonNode?)JsonValue.Create(p)).ToArray())};}return result;
+        var result=new JsonObject();foreach(var app in Surveyed){var card=Cards(app).FirstOrDefault();if(card is null){result[app]=new JsonObject{["status"]=RelayPaths.Tr("no map yet","pas encore de carte")};continue;}var marks=card["landmarks"] as JsonObject??new();result[app]=new JsonObject{["version"]=card["version"]?.DeepClone(),["surveyed_at"]=card["surveyed_at"]?.DeepClone(),["elements"]=(card["elements"] as JsonArray)?.Count??0,["missing"]=new JsonArray(marks.Where(p=>p.Value is null).Select(p=>p.Key).Order(StringComparer.Ordinal).Select(p=>(JsonNode?)JsonValue.Create(p)).ToArray()),["unverified"]=new JsonArray(marks.Where(p=>p.Value is JsonObject value&&value["path"] is null).Select(p=>p.Key).Order(StringComparer.Ordinal).Select(p=>(JsonNode?)JsonValue.Create(p)).ToArray())};}return result;
     }
     public sealed class Known(IEnumerable<string> labels)
     {
@@ -370,11 +370,15 @@ public static partial class NativeCards
     }
     // A scan that runs out of time is retried later; it is never a failure of the tidy-up worker (nor of /health).
     private static JsonObject Deferred(RegexMatchTimeoutException e) => AppTransport.Result("deferred", $"Label scan exceeded {e.MatchTimeout.TotalSeconds:0.#} s; retried later");
+    /// <summary>Apps whose interface map is kept: only Codex is driven through its interface.</summary>
+    private static readonly string[] Surveyed = ["codex"];
     public static void RefreshDue(RelayBox box, Action? heartbeat = null, Func<string, string?>? executable = null, Func<string, Action?, JsonObject>? survey = null)
     {
         executable ??= AppTransport.Executable; survey ??= Survey;
         var state = box.State("native-cards-check") ?? new(); double now = Reservations.Now();
-        foreach (string app in Lists.Peers.Where(a => now - (state[a]?.GetValue<double>() ?? 0) >= 1800))
+        // Only Codex is driven through its interface: Antigravity is reached through its official sidecar APIs (1.18.8),
+        // so its interface map is no longer surveyed.
+        foreach (string app in Surveyed.Where(a => now - (state[a]?.GetValue<double>() ?? 0) >= 1800))
         {
             string? exe = executable(app); if (exe is null) continue;
             string? version = AppVersion(exe); var last = Cards(app).FirstOrDefault();

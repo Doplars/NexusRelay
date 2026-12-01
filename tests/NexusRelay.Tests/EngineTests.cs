@@ -559,7 +559,7 @@ public sealed class EngineTests : IDisposable
         void Refresh() => NativeCards.RefreshDue(box, null, _ => Environment.ProcessPath, (_, _) => { surveys++; throw new System.Text.RegularExpressions.RegexMatchTimeoutException("x", "y", TimeSpan.FromSeconds(2)); });
         using var runtime = new RelayRuntime(box, (_, _, _) => AppTransport.Result("deferred", "isolated test adapter"), Refresh);
         runtime.Start();
-        Assert.True(AppTransport.Wait(() => box.State("native-cards-check") is JsonObject state && state.Count == 2, 20));
+        Assert.True(AppTransport.Wait(() => box.State("native-cards-check") is JsonObject state && state.Count == 1, 20));
         Assert.True(surveys >= 1);
         Assert.True(AppTransport.Wait(() => runtime.HealthResponse()["status"]?.ToString() == "ok", 10), runtime.HealthResponse().ToJsonString());
     }
