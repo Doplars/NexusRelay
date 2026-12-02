@@ -42,7 +42,15 @@ public static partial class AppAutomation
     }
     private static string? Selected(CdpPage page) => (page.Eval(Rows) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(r => AppTransport.Truth(r["active"]))?["id"]?.ToString();
     // Codex 26.10 shows a chat both under its project and in Chats: several rows are fine if they are the same chat.
-    private static bool Open(CdpPage page, string id) => page.Press($"(()=>{{const rows={Rows};const own=rows.filter(r=>r.id==={AppTransport.Quote(id)});if(!own.length||new Set(own.map(r=>r.row)).size!==1)return null;return [...document.querySelectorAll('[data-app-action-sidebar-thread-id]')].find(r=>r.getClientRects().length&&r.getAttribute('data-app-action-sidebar-thread-id')===own[0].row)}})()");
+    private static string ChatRow(string id) => $"(()=>{{const rows={Rows};const own=rows.filter(r=>r.id==={AppTransport.Quote(id)});if(!own.length||new Set(own.map(r=>r.row)).size!==1)return null;return [...document.querySelectorAll('[data-app-action-sidebar-thread-id]')].find(r=>r.getClientRects().length&&r.getAttribute('data-app-action-sidebar-thread-id')===own[0].row)}})()";
+    private static bool Open(CdpPage page, string id) => page.Press(ChatRow(id));
+    public static bool EnsureTopicRowVisible(Func<bool> visible, Func<bool> showSidebar, ref bool sidebarReopened, double timeoutSeconds = 4)
+    {
+        if (visible()) return true;
+        if (!showSidebar()) return false;
+        sidebarReopened = true;
+        return AppTransport.Wait(visible, timeoutSeconds);
+    }
     private static string? Mode(CdpPage page) => page.Eval($"(()=>{{const e={ModeButton};return e?e.innerText.trim():null}})()")?.ToString();
     private static bool SetMode(CdpPage page, string desired)
     {
@@ -127,7 +135,14 @@ public static partial class AppAutomation
                 if (!CodexSpace.Owns(known, box)) CodexSpace.RegisterHistory(box);
                 if (!CodexSpace.Owns(known, box) || RelayBox.PlainPath(known.Cwd) != RelayBox.PlainPath(space["path"]!.ToString())) return Outcome("failed", "Stored topic chat has no verified ownership in the configured execution space; nothing sent");
                 if (!AppSessions.CodexTurn(AppSessions.CodexJournal(known.Path) ?? known.Path).Finished) return Outcome("deferred", "Topic chat is still working");
-                if (!Open(page, known.Id) || !AppTransport.Wait(() => Selected(page) == known.Id)) return Outcome("deferred", "Topic chat is not visible; no duplicate created");
+                string row = ChatRow(known.Id);
+                bool rowVisible = EnsureTopicRowVisible(() => AppTransport.Truth(page.Eval($"!!({row})")),
+                    () => !Present() && page.Click(CodexLabels.All("showSidebar")), ref sidebarReopened);
+                // A collapsed sidebar hid the original active row when we captured the view.
+                if (sidebarReopened && beforeMode == Mode(page)) previous ??= Selected(page);
+                if (!rowVisible) return Outcome("deferred", "Topic chat is not visible; no duplicate created");
+                if (Present() || !page.Press(row) || !AppTransport.Wait(() => Selected(page) == known.Id))
+                    return Outcome("deferred", "Topic chat could not be selected; no duplicate created");
             }
             else
             {

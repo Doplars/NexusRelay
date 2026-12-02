@@ -35,6 +35,30 @@ public sealed class CodexWakeGuardTests : IDisposable
     }
 
     [Fact]
+    public void Hidden_topic_row_is_retried_after_the_sidebar_opens()
+    {
+        bool reopened = false;
+        int probes = 0, clicks = 0;
+        Assert.True(AppAutomation.EnsureTopicRowVisible(() => ++probes == 3, () => ++clicks == 1, ref reopened));
+        Assert.True(reopened);
+        Assert.Equal(1, clicks);
+    }
+
+    [Theory]
+    [InlineData(true, false, true, 0)]
+    [InlineData(false, false, false, 1)]
+    [InlineData(false, true, false, 1)]
+    public void Only_a_sidebar_opened_by_relay_needs_restoration(bool visible, bool canExpand, bool expected, int expectedClicks)
+    {
+        bool reopened = false;
+        int clicks = 0;
+        bool Show() { clicks++; return canExpand; }
+        Assert.Equal(expected, AppAutomation.EnsureTopicRowVisible(() => visible, Show, ref reopened, 0));
+        Assert.Equal(expectedClicks, clicks);
+        Assert.Equal(!visible && canExpand, reopened);
+    }
+
+    [Fact]
     public void Codex_labels_include_both_simplified_chinese_new_chat_in_project_variants()
     {
         string[] labels = CodexLabels.For("newChatIn", "NexusRelay");
