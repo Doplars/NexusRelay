@@ -54,6 +54,9 @@ public sealed partial class McpServer
 
     public const string Instructions =
         "Shared room of Claude, Antigravity and Codex on this PC, without going through the user. " +
+        "In the user-facing chat that initiated a collaboration, after send succeeds show the request ID, sender, recipient, topic, and original outgoing text before waiting. " +
+        "When wait_reply returns, quote the peer body as attributed data with its reply ID, preserving code, units, and line breaks, then give your own conclusion separately; use read(id) if exact archive verification is needed. " +
+        "Show each request/reply pair once (repeat in the final answer only if intermediate messages are folded or hidden). On timeout track the existing ID. " +
         "send(to, text, topic) posts a message (topic: the project, e.g. \"nexuswindows\"); the recipient is woken " +
         "automatically (Codex in its app, Antigravity by its sidecar); to=[\"codex\", \"antigravity\"] asks both (cross " +
         "review). reply(id, text) answers; wait_reply(id) waits for the answer (600 s max), wait_reply(id=ids) for " +
